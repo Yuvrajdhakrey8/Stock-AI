@@ -556,7 +556,7 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
   useEffect(() => {
     if (recentSearches.length > 0) {
       const topRecent = recentSearches[0];
-      fetchRelatedStocks(topRecent.symbol);
+      fetchRelatedStocks(topRecent.symbol, topRecent.sector);
     } else {
       setRelatedStocks([]);
       setRelatedSector('');
@@ -578,10 +578,11 @@ export const ExploreView: React.FC<ExploreViewProps> = ({
     }
   };
 
-  const fetchRelatedStocks = async (symbol: string) => {
+  const fetchRelatedStocks = async (symbol: string, sector?: string) => {
     try {
       setRelatedLoading(true);
-      const res = await fetch(`${API_BASE_URL}/api/market/related?symbol=${encodeURIComponent(symbol)}`);
+      const sectorParam = sector ? `&sector=${encodeURIComponent(sector)}` : '';
+      const res = await fetch(`${API_BASE_URL}/api/market/related?symbol=${encodeURIComponent(symbol)}${sectorParam}`);
       if (res.ok) {
         const json = await res.json();
         setRelatedStocks(json.related || []);

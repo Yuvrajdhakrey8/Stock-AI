@@ -10,6 +10,7 @@ from services.ticker_catalog import search_stocks, normalize_ticker
 from services.stock_service import StockService
 from services.ipo_service import IPOService
 from services.explore_service import MarketExploreService
+from services.deep_check_service import DeepCheckService
 
 # Setup Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -76,6 +77,29 @@ def get_stock_analysis(symbol: str):
     return data
 
 
+@app.get("/api/stock/{symbol}/deep-check")
+def get_stock_deep_check(
+    symbol: str,
+    name: Optional[str] = Query(default=None),
+    base_verdict: str = Query(default="AT FAIR PRICE"),
+    sector: Optional[str] = Query(default=None),
+):
+    """
+    Background deep quality check:
+    1. Last 4 quarters Revenue, Operating Profit & Net Profit + One-Time Gain Detection
+    2. Operating Cash Flow vs Net Profit (Paper Profit vs Real Cash)
+    3. Promoter Holding & Stake Trend (+ Pledge Watch)
+    4. Recent Company News & Guidance Sentiment
+    """
+    clean_sym = normalize_ticker(symbol)
+    return DeepCheckService.analyze_stock_deep(
+        symbol=clean_sym,
+        company_name=name,
+        base_verdict=base_verdict,
+        sector=sector,
+    )
+
+
 @app.get("/api/screener")
 def get_screener(category: str = Query(default="nifty50", description="Category: nifty50, niftynext50, tech, banking, auto")):
     """
@@ -138,12 +162,15 @@ def get_market_explore(refresh: bool = False):
 
 
 @app.get("/api/market/related")
-def get_market_related_stocks(symbol: str = Query(..., description="Stock symbol to find sector peers for")):
+def get_market_related_stocks(
+    symbol: str = Query(..., description="Stock symbol to find sector peers for"),
+    sector: Optional[str] = Query(default=None, description="Optional sector hint")
+):
     """
     Returns peer stocks in the same sector for a given symbol,
     with live or recent market prices and 1D changes.
     """
-    return MarketExploreService.get_related_stocks(symbol)
+    return MarketExploreService.get_related_stocks(symbol, sector=sector)
 
 
 @app.get("/api/market/sector/{sector_name}")

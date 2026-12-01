@@ -341,3 +341,80 @@ export interface ListingRadarData {
   predictions: ListingRadarPrediction[];
 }
 
+export type DeepCheckStatus = "pass" | "warning" | "danger";
+
+export interface DeepCheckQuarterPoint {
+  period: string;
+  revenue_cr?: number | null;
+  operating_profit_cr?: number | null;
+  net_profit_cr?: number | null;
+  other_income_cr?: number | null;
+}
+
+export interface DeepCheckShareholdingPoint {
+  period: string;
+  promoter_pct?: number | null;
+  fii_pct?: number | null;
+  dii_pct?: number | null;
+}
+
+export interface DeepCheckNewsItem {
+  title: string;
+  source: string;
+  published: string;
+  url: string;
+  sentiment: "positive" | "caution" | "neutral";
+}
+
+export interface DeepCheckResponse {
+  symbol: string;
+  company_name: string;
+  sector: string;
+  base_verdict: string;
+  adjusted_verdict: string;
+  adjusted_badge: "success" | "warning" | "danger";
+  adjusted_reason: string;
+  adjusted_action: string;
+  deep_quality_score: number;
+  summary_counts: {
+    passed: number;
+    warnings: number;
+    red_flags: number;
+  };
+  quarterly_trend: {
+    status: DeepCheckStatus;
+    headline: string;
+    one_time_gain_suspected: boolean;
+    one_time_note: string;
+    revenue_trend_pct?: number | null;
+    profit_trend_pct?: number | null;
+    quarters: DeepCheckQuarterPoint[];
+  };
+  cash_flow_quality: {
+    status: DeepCheckStatus;
+    is_applicable: boolean;
+    headline: string;
+    ocf_cr?: number | null;
+    net_profit_cr?: number | null;
+    ocf_to_pat_ratio?: number | null;
+    label: string;
+  };
+  promoter_health: {
+    status: DeepCheckStatus;
+    headline: string;
+    promoter_pct?: number | null;
+    promoter_change_pct: number;
+    fii_pct?: number | null;
+    dii_pct?: number | null;
+    pledge_warning: string;
+    history: DeepCheckShareholdingPoint[];
+  };
+  news_sentiment: {
+    status: DeepCheckStatus;
+    headline: string;
+    positive_count: number;
+    caution_count: number;
+    headlines: DeepCheckNewsItem[];
+  };
+}
+

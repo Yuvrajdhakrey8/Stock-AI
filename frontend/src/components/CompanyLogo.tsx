@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 
 interface CompanyLogoProps {
   name: string;
@@ -7,7 +7,13 @@ interface CompanyLogoProps {
   className?: string;
 }
 
-// Curated domain mapping for top Indian stocks & IPOs for instant logo resolution
+// High-res curated overrides where default CDN icon is small or aliased
+const SYMBOL_LOGO_OVERRIDES: Record<string, string> = {
+  'M&M': 'https://assets-netstorage.groww.in/stock-assets/logos/GSTK500520.png',
+  'ZOMATO': 'https://images.dhan.co/symbol/ETERNAL.png',
+};
+
+// Curated domain mapping for IPOs & backup resolution
 const BRAND_DOMAINS: Record<string, string> = {
   // Top Stocks
   'RELIANCE': 'ril.com',
@@ -53,6 +59,13 @@ const BRAND_DOMAINS: Record<string, string> = {
   'PCJEWELLER': 'pcjeweller.com',
   'FRACTAL': 'fractal.ai',
   'SHOPERSTOP': 'shoppersstop.com',
+  'IOC': 'iocl.com',
+  'MRF': 'mrftyres.com',
+  'M&M': 'mahindra.com',
+  'CUPID': 'cupidlimited.com',
+  'BPCL': 'bharatpetroleum.in',
+  'INDIGO': 'goindigo.in',
+  'DMART': 'dmartindia.com',
 
   // Prominent IPOs
   'JIO': 'jio.com',
@@ -107,7 +120,7 @@ const VIBRANT_PALETTES = [
 function getInitials(name: string): string {
   if (!name) return 'ST';
   const clean = name
-    .replace(/(Limited|Ltd|India|Corp|Technologies|Tech|Industries|Services|Finance|Enterprises|\.NS|\.BO)/gi, '')
+    .replace(/\b(Limited|Ltd|India|Corporation|Corp|Technologies|Tech|Industries|Services|Finance|Enterprises)\b|\.NS|\.BO/gi, '')
     .trim();
   const words = clean.split(/\s+/).filter(Boolean);
   if (words.length >= 2) {
@@ -135,17 +148,43 @@ function getDomain(name: string, symbol?: string): string | null {
   }
 
   const cleanName = name.toUpperCase();
-  // Sort keys by length descending so longer brand names (e.g. PARAS) match before short abbreviations (e.g. LT)
   const sortedKeys = Object.keys(BRAND_DOMAINS).sort((a, b) => b.length - a.length);
 
   for (const key of sortedKeys) {
-    // Strict whole-word match to avoid short abbreviations like "LT" matching inside "HEALTHCARE"
-    const wordPattern = new RegExp(`(?:^|[^A-Z0-9])${key}(?:[^A-Z0-9]|$)`, 'i');
+    const wordPattern = new RegExp(`(?:^|[^A-Z0-9])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:[^A-Z0-9]|$)`, 'i');
     if (wordPattern.test(cleanName)) {
       return BRAND_DOMAINS[key];
     }
   }
   return null;
+}
+
+function buildLogoCandidates(name: string, symbol?: string): string[] {
+  const candidates: string[] = [];
+  const cleanSym = (symbol || '').replace(/\.(NS|BO)$/i, '').trim().toUpperCase();
+
+  // 1. Curated override
+  if (cleanSym && SYMBOL_LOGO_OVERRIDES[cleanSym]) {
+    candidates.push(SYMBOL_LOGO_OVERRIDES[cleanSym]);
+  }
+
+  // 2. BSE numeric scrip code -> Groww netstorage CDN
+  if (cleanSym && /^\d{5,6}$/.test(cleanSym)) {
+    candidates.push(`https://assets-netstorage.groww.in/stock-assets/logos/GSTK${cleanSym}.png`);
+  } else if (cleanSym && /^[A-Z0-9&-]{2,20}$/.test(cleanSym)) {
+    // 3. NSE/BSE ticker symbol -> Dhan stock logo CDN (covers 2000+ Indian stocks)
+    candidates.push(`https://images.dhan.co/symbol/${encodeURIComponent(cleanSym)}.png`);
+  }
+
+  // 4. Domain favicon backup (primarily for upcoming IPOs without listed symbol)
+  const domain = getDomain(name, symbol);
+  if (domain) {
+    candidates.push(
+      `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${domain}&size=128`
+    );
+  }
+
+  return Array.from(new Set(candidates));
 }
 
 const SIZE_CLASSES = {
@@ -162,28 +201,31 @@ export const CompanyLogo: React.FC<CompanyLogoProps> = ({
   size = 'md',
   className = '',
 }) => {
-  const [imgFailed, setImgFailed] = useState<boolean>(false);
-  const domain = getDomain(name, symbol);
+  const [tier, setTier] = useState<number>(0);
+
+  // Reset image fallback tier whenever stock symbol or name changes
+  useEffect(() => {
+    setTier(0);
+  }, [name, symbol]);
+
+  const candidates = buildLogoCandidates(name, symbol);
+  const logoUrl = tier < candidates.length ? candidates[tier] : null;
   const initials = getInitials(name);
   const palette = getPalette(name);
   const sizeClass = SIZE_CLASSES[size] || SIZE_CLASSES.md;
 
-  // Google Favicon High-Res URL
-  const logoUrl = domain && !imgFailed
-    ? `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${domain}&size=128`
-    : null;
-
   if (logoUrl) {
     return (
       <div
-        className={`relative shrink-0 flex items-center justify-center bg-white border border-slate-700/80 p-1.5 shadow-sm overflow-hidden ${sizeClass} ${className}`}
+        className={`relative shrink-0 flex items-center justify-center bg-white border border-slate-700/80 p-1 shadow-sm overflow-hidden ${sizeClass} ${className}`}
       >
         <img
           src={logoUrl}
           alt={name}
           loading="lazy"
+          referrerPolicy="no-referrer"
           className="w-full h-full object-contain"
-          onError={() => setImgFailed(true)}
+          onError={() => setTier((prev) => prev + 1)}
         />
       </div>
     );

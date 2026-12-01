@@ -1,6 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Navbar } from './components/Navbar';
-import { SearchHeader } from './components/SearchHeader';
 import { ExploreView } from './components/ExploreView';
 import { SectorDetailView } from './components/SectorDetailView';
 import { StockDetailView } from './components/StockDetailView';
@@ -14,48 +13,100 @@ import { DownloadAppModal } from './components/DownloadAppModal';
 import { adService } from './services/adService';
 import type { WatchlistEntry } from './components/WatchlistDrawer';
 import type { StockAnalysisResponse, MarketIndex } from './types';
-import { Loader2, AlertCircle, RefreshCw, WifiOff } from 'lucide-react';
+import { Loader2, SearchX, ArrowLeft, RefreshCw, WifiOff } from 'lucide-react';
 import { API_BASE_URL } from './config';
 import { mobileService } from './services/mobileService';
 import { isIndianMarketOpen } from './utils/marketHours';
-import { saveRecentSearch } from './utils/recentSearches';
+import { saveRecentSearch, removeRecentSearch } from './utils/recentSearches';
 import { Capacitor } from '@capacitor/core';
 
-// Helper to read initial state from URL parameters or localStorage
-// Defaults to Explore tab with NO stock selected by default
-const getInitialNavState = (): { activeTab: NavTabType; currentSymbol: string | null } => {
+const VALID_TABS: NavTabType[] = ['explore', 'screener', 'ipo', 'watchlist'];
+
+const buildRoutePath = (tab: NavTabType, symbol: string | null, sector: string | null): string => {
+  if (symbol) {
+    const clean = symbol.trim().toUpperCase().replace(/\.NS$/i, '');
+    return `/stocks/${encodeURIComponent(clean)}`;
+  }
+  if (sector) {
+    return `/sector/${encodeURIComponent(sector)}`;
+  }
+  if (tab !== 'explore') {
+    return `/${tab}`;
+  }
+  return '/';
+};
+
+const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
+  activeTab: NavTabType;
+  currentSymbol: string | null;
+  selectedSector: string | null;
+} => {
   try {
+    const path = window.location.pathname || '/';
     const params = new URLSearchParams(window.location.search);
+
+    // 1. Clean Path: /stocks/<SYMBOL>
+    const stockMatch = path.match(/^\/stocks\/([^/]+)\/?$/i);
+    if (stockMatch && stockMatch[1]) {
+      const raw = decodeURIComponent(stockMatch[1]).trim().toUpperCase();
+      const sym = raw.endsWith('.NS') || raw.endsWith('.BO') ? raw : `${raw}.NS`;
+      return { activeTab: 'explore', currentSymbol: sym, selectedSector: null };
+    }
+
+    // 2. Clean Path: /sector/<SECTOR>
+    const sectorMatch = path.match(/^\/sector\/([^/]+)\/?$/i);
+    if (sectorMatch && sectorMatch[1]) {
+      return {
+        activeTab: 'explore',
+        currentSymbol: null,
+        selectedSector: decodeURIComponent(sectorMatch[1]),
+      };
+    }
+
+    // 3. Tab Path: /screener, /ipo, /watchlist, /explore
+    const seg = path.replace(/^\/+|\/+$/g, '').toLowerCase() as NavTabType;
+    if (VALID_TABS.includes(seg)) {
+      return { activeTab: seg, currentSymbol: null, selectedSector: null };
+    }
+
+    // 4. Backward-compatible query params (?stock=...&tab=...)
     const urlTab = params.get('tab') as NavTabType | null;
     const urlStock = params.get('stock');
+    if (urlStock && urlStock.trim()) {
+      return {
+        activeTab: 'explore',
+        currentSymbol: urlStock.trim().toUpperCase(),
+        selectedSector: null,
+      };
+    }
+    if (urlTab && VALID_TABS.includes(urlTab)) {
+      return { activeTab: urlTab, currentSymbol: null, selectedSector: null };
+    }
 
-    const validTabs: NavTabType[] = ['explore', 'screener', 'ipo', 'watchlist'];
-    const savedTab = localStorage.getItem('dhakreystock_active_tab') as NavTabType | null;
+    // 5. Root path '/'
+    if (useSavedTabFallback) {
+      const savedTab = localStorage.getItem('dhakreystock_active_tab') as NavTabType | null;
+      if (savedTab && VALID_TABS.includes(savedTab)) {
+        return { activeTab: savedTab, currentSymbol: null, selectedSector: null };
+      }
+    }
 
-    // Do NOT select a stock by default unless explicitly specified in URL (?stock=...)
-    const currentSymbol = urlStock && urlStock.trim() ? urlStock.trim().toUpperCase() : null;
-
-    const activeTab: NavTabType = (urlTab && validTabs.includes(urlTab))
-      ? urlTab
-      : (savedTab && validTabs.includes(savedTab))
-      ? savedTab
-      : 'explore'; // The 1st tab is Explore!
-
-    return { activeTab, currentSymbol };
+    return { activeTab: 'explore', currentSymbol: null, selectedSector: null };
   } catch {
-    return { activeTab: 'explore', currentSymbol: null };
+    return { activeTab: 'explore', currentSymbol: null, selectedSector: null };
   }
 };
 
 export function App() {
-  const [navState] = useState(getInitialNavState);
+  const [navState] = useState(() => parseRouteFromLocation(true));
   const [currentSymbol, setCurrentSymbol] = useState<string | null>(navState.currentSymbol);
-  const [selectedSector, setSelectedSector] = useState<string | null>(null);
+  const [selectedSector, setSelectedSector] = useState<string | null>(navState.selectedSector);
   const [stock, setStock] = useState<StockAnalysisResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<NavTabType>(navState.activeTab);
   const [previousTab, setPreviousTab] = useState<NavTabType | null>(null);
+  const navigationDepthRef = useRef<number>(0);
   const [indices, setIndices] = useState<MarketIndex[]>([]);
   const [isWatchlistOpen, setIsWatchlistOpen] = useState<boolean>(false);
   const [isDownloadModalOpen, setIsDownloadModalOpen] = useState<boolean>(false);
@@ -107,12 +158,11 @@ export function App() {
       }
       // If viewing a sector, back button returns to Explore home
       if (selectedSector) {
-        setSelectedSector(null);
+        handleBackFromSector();
         return true;
       }
       if (activeTab !== 'explore') {
-        setActiveTab('explore');
-        setPreviousTab(null);
+        handleTabChange('explore');
         return true;
       }
       return false; // Let native app exit
@@ -152,7 +202,7 @@ export function App() {
     };
   }, [currentSymbol]);
 
-  // Synchronize state with localStorage and URL query parameters
+  // Persist active tab & symbol to localStorage
   useEffect(() => {
     try {
       if (currentSymbol) {
@@ -161,33 +211,31 @@ export function App() {
         localStorage.removeItem('dhakreystock_current_symbol');
       }
       localStorage.setItem('dhakreystock_active_tab', activeTab);
-
-      const url = new URL(window.location.href);
-      url.searchParams.set('tab', activeTab);
-      if (currentSymbol) {
-        url.searchParams.set('stock', currentSymbol);
-      } else {
-        url.searchParams.delete('stock');
-      }
-      window.history.replaceState(null, '', url.toString());
     } catch (e) {
       console.error('Failed to persist navigation state', e);
     }
   }, [currentSymbol, activeTab]);
 
-  // Handle browser back and forward button navigation
+  // Normalize initial history entry & handle browser Back/Forward smoothly inside the app
   useEffect(() => {
+    try {
+      const initialPath = buildRoutePath(activeTab, currentSymbol, selectedSector);
+      window.history.replaceState(
+        { inApp: true, tab: activeTab, symbol: currentSymbol, sector: selectedSector },
+        '',
+        initialPath
+      );
+    } catch {
+      // Ignore
+    }
+
     const handlePopState = () => {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get('tab') as 'explore' | 'screener' | 'ipo' | null;
-      const stockParam = params.get('stock');
-      if (tab && ['explore', 'screener', 'ipo'].includes(tab)) {
-        setActiveTab(tab);
-      }
-      if (stockParam) {
-        setCurrentSymbol(stockParam.toUpperCase());
-      } else {
-        setCurrentSymbol(null);
+      navigationDepthRef.current = Math.max(0, navigationDepthRef.current - 1);
+      const parsed = parseRouteFromLocation(false);
+      setActiveTab(parsed.activeTab);
+      setCurrentSymbol(parsed.currentSymbol);
+      setSelectedSector(parsed.selectedSector);
+      if (!parsed.currentSymbol) {
         setStock(null);
       }
     };
@@ -238,7 +286,8 @@ export function App() {
       const res = await fetch(`${API_BASE_URL}/api/stock/${encodeURIComponent(symbol)}`);
       if (!res.ok) {
         if (!isSilent) {
-          const errData = await res.json().catch(() => ({ detail: 'Failed to fetch stock analysis.' }));
+          removeRecentSearch(symbol);
+          const errData = await res.json().catch(() => ({ detail: 'Not found' }));
           throw new Error(errData.detail || `Unable to load data for ${symbol}`);
         }
         return;
@@ -295,11 +344,37 @@ export function App() {
     return () => clearInterval(interval);
   }, [currentSymbol, isOffline]);
 
+  const pushAppRoute = (tab: NavTabType, symbol: string | null, sector: string | null) => {
+    try {
+      const targetPath = buildRoutePath(tab, symbol, sector);
+      if (window.location.pathname !== targetPath || window.location.search) {
+        window.history.pushState({ inApp: true, tab, symbol, sector }, '', targetPath);
+        navigationDepthRef.current += 1;
+      }
+    } catch {
+      // Fallback
+    }
+  };
+
   const handleSelectStock = (symbol: string) => {
-    saveRecentSearch({ symbol });
     setPreviousTab(activeTab);
+    setSelectedSector(null);
     setCurrentSymbol(symbol);
     setActiveTab('explore');
+    pushAppRoute('explore', symbol, null);
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleExploreSector = (sectorName: string) => {
+    setPreviousTab(activeTab);
+    setCurrentSymbol(null);
+    setSelectedSector(sectorName);
+    setActiveTab('explore');
+    pushAppRoute('explore', null, sectorName);
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -308,8 +383,17 @@ export function App() {
   };
 
   const handleBackFromStock = () => {
-    setCurrentSymbol(null);
-    setStock(null);
+    if (navigationDepthRef.current > 0) {
+      window.history.back();
+    } else {
+      const fallbackTab = previousTab && previousTab !== 'explore' ? previousTab : 'explore';
+      setActiveTab(fallbackTab);
+      setPreviousTab(null);
+      setCurrentSymbol(null);
+      setSelectedSector(null);
+      setStock(null);
+      pushAppRoute(fallbackTab, null, null);
+    }
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -317,17 +401,13 @@ export function App() {
     }
   };
 
-  const handleBackToExplore = () => {
-    if (previousTab && previousTab !== 'explore') {
-      setActiveTab(previousTab);
-      setPreviousTab(null);
+  const handleBackFromSector = () => {
+    if (navigationDepthRef.current > 0) {
+      window.history.back();
     } else {
-      setActiveTab('explore');
-      setPreviousTab(null);
+      setSelectedSector(null);
+      pushAppRoute('explore', null, null);
     }
-    setCurrentSymbol(null);
-    setSelectedSector(null);
-    setStock(null);
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -343,6 +423,7 @@ export function App() {
       setPreviousTab(null);
     }
     setActiveTab(tab);
+    pushAppRoute(tab, null, null);
   };
 
   const isCurrentWatchlisted = Boolean(
@@ -371,7 +452,7 @@ export function App() {
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col selection:bg-slate-700 selection:text-white">
-      {/* Top Navigation */}
+      {/* Top Navigation with Integrated Groww-style Search */}
       <Navbar
         indices={indices}
         watchlistCount={watchlist.length}
@@ -380,6 +461,8 @@ export function App() {
         onOpenDownloadApp={Capacitor.isNativePlatform() ? undefined : () => setIsDownloadModalOpen(true)}
         activeTab={activeTab}
         setActiveTab={handleTabChange}
+        onSelectStock={handleSelectStock}
+        currentSymbol={currentSymbol}
       />
 
       {/* Offline Alert Banner */}
@@ -397,14 +480,8 @@ export function App() {
         {/* Explore View (The 1st Tab - Default State: No stock selected by default) */}
         <div className={activeTab === 'explore' ? 'block' : 'hidden'}>
           {currentSymbol ? (
-            /* Stock Detail View (When a stock is explicitly selected) */
-            <div className="space-y-4 sm:space-y-6">
-              {/* Search Bar for Quick Stock Lookup */}
-              <SearchHeader
-                onSelectStock={handleSelectStock}
-                currentSymbol={currentSymbol}
-              />
-
+            /* Full-Screen Stock Detail View (Search bar lives in Top Navbar like Groww) */
+            <div className="space-y-4">
               {/* Loading State */}
               {loading && (
                 <div className="py-24 text-center space-y-4">
@@ -423,25 +500,34 @@ export function App() {
                 </div>
               )}
 
-              {/* Error State */}
+              {/* Mild Empty / Not Found State (Never shows harsh red error banners) */}
               {!loading && error && (
-                <div className="bg-rose-950/40 border border-rose-800/80 rounded-3xl p-8 text-center space-y-3">
-                  <AlertCircle className="w-10 h-10 text-rose-400 mx-auto" />
-                  <h3 className="text-base font-bold text-white">Stock Analysis Unavailable</h3>
-                  <p className="text-xs text-rose-300 max-w-md mx-auto">{error}</p>
-                  <div className="pt-2 flex items-center justify-center gap-2">
-                    <button
-                      onClick={() => fetchStockAnalysis(currentSymbol)}
-                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" />
-                      <span>Try Again</span>
-                    </button>
+                <div className="bg-slate-900/60 border border-slate-800 rounded-3xl p-8 sm:p-10 text-center space-y-4">
+                  <div className="w-16 h-16 rounded-2xl bg-slate-800/80 border border-slate-700/60 flex items-center justify-center mx-auto text-slate-300 shadow-inner">
+                    <SearchX className="w-8 h-8 text-slate-400" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <h3 className="text-base sm:text-lg font-bold text-white">
+                      No Stock Found for "{currentSymbol?.replace(/\.(NS|BO)$/i, '')}"
+                    </h3>
+                    <p className="text-xs sm:text-sm text-slate-400 max-w-md mx-auto">
+                      We couldn't match this symbol to an active NSE or BSE company. Try searching by full company name above (e.g., Reliance, TCS, Cupid, MRF).
+                    </p>
+                  </div>
+                  <div className="pt-2 flex items-center justify-center gap-2.5">
                     <button
                       onClick={handleBackFromStock}
-                      className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-semibold transition-colors cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer border border-slate-700"
                     >
-                      Back
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Back to Explore</span>
+                    </button>
+                    <button
+                      onClick={() => fetchStockAnalysis(currentSymbol)}
+                      className="px-4 py-2 rounded-xl bg-slate-900 border border-slate-800 hover:bg-slate-800 text-slate-300 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <RefreshCw className="w-3.5 h-3.5" />
+                      <span>Retry</span>
                     </button>
                   </div>
                 </div>
@@ -462,25 +548,16 @@ export function App() {
             <div className="space-y-5">
               <SectorDetailView
                 sectorName={selectedSector}
-                onBack={() => setSelectedSector(null)}
+                onBack={handleBackFromSector}
                 onSelectStock={handleSelectStock}
               />
             </div>
           ) : (
             /* Explore Home Dashboard: Most Traded Stocks, Top Movers, Sectors Trending */
-            <div className="space-y-6">
-              {/* Search Bar at Top */}
-              <SearchHeader onSelectStock={handleSelectStock} />
-
-              {/* Groww Explore Layout */}
-              <ExploreView
-                onSelectStock={handleSelectStock}
-                onExploreSector={(sectorName) => {
-                  setSelectedSector(sectorName);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              />
-            </div>
+            <ExploreView
+              onSelectStock={handleSelectStock}
+              onExploreSector={handleExploreSector}
+            />
           )}
         </div>
 

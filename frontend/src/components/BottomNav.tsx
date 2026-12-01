@@ -17,14 +17,8 @@ export const BottomNav: React.FC<BottomNavProps> = ({
   setActiveTab,
   openIpoCount = 0,
   watchlistCount = 0,
-  currentSymbol,
-  onBackFromStock,
 }) => {
   const handleTabClick = (tab: NavTabType) => {
-    // If user is inside a stock detail and taps any tab, clear stock view
-    if (currentSymbol && onBackFromStock) {
-      onBackFromStock();
-    }
     setActiveTab(tab);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

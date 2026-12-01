@@ -169,6 +169,48 @@ STOCKS_DATABASE: List[Dict[str, str]] = [
     {"symbol": "IRCTC.NS", "name": "Indian Railway Catering and Tourism Corp", "sector": "Railways / Tourism", "exchange": "NSE", "bse_code": "IRCTC.BO", "bse_scrip": "542830", "index": "Nifty Next 50"},
 ]
 
+_ACRONYMS = {
+    "MRF", "TCS", "ITC", "HDFC", "ICICI", "SBI", "IOC", "BPCL", "HPCL", "ONGC",
+    "NTPC", "BHEL", "BEL", "HAL", "GAIL", "DLF", "LIC", "TVS", "KPIT", "LTIM",
+    "MCX", "CDSL", "BSE", "NSE", "MRPL", "NMDC", "SAIL", "IRCTC", "IRFC", "PFC",
+    "REC", "HUDCO", "NBCC", "NHPC", "SJVN", "RVNL", "BDL", "IDBI", "UCO", "PNB",
+    "IDFC", "ABB", "SRF", "KEI", "SKF", "ZF", "LG", "CG", "GE", "PB", "FSN", "SEZ",
+    "LNG", "API", "NBFC", "EV", "AC", "IT", "PSU", "SFB", "DMART"
+}
+
+
+def _clean_display_name(raw_name: str) -> str:
+    """Formats raw exchange/Yahoo company names into clean, Groww-style display names."""
+    if not raw_name:
+        return ""
+    name = raw_name.strip()
+    # Strip trailing corporate suffixes like Limited, Ltd., Ltd
+    name = re.sub(r'\s*\b(Limited|Ltd\.?)\s*$', '', name, flags=re.IGNORECASE).strip()
+
+    # If the entire name is uppercase shouting (common in Yahoo shortname), normalize casing
+    alpha_chars = [c for c in name if c.isalpha()]
+    if alpha_chars and sum(1 for c in alpha_chars if c.isupper()) / len(alpha_chars) > 0.85:
+        words = name.split()
+        formatted_words = []
+        for idx, w in enumerate(words):
+            clean_w = re.sub(r'[^A-Za-z0-9]', '', w).upper()
+            if clean_w in _ACRONYMS:
+                formatted_words.append(w.upper())
+            elif idx > 0 and w.lower() in ("and", "of", "the", "for", "in", "&"):
+                formatted_words.append(w.lower())
+            else:
+                formatted_words.append(w.capitalize())
+        name = " ".join(formatted_words)
+
+    return name or raw_name.strip()
+
+
+def _norm_company_key(name: str) -> str:
+    """Normalized key for deduplicating NSE vs BSE entries of the same company."""
+    s = re.sub(r'\b(limited|ltd|the)\b', '', name.lower())
+    return re.sub(r'[^a-z0-9]', '', s)
+
+
 def normalize_ticker(query: str, default_exchange: str = "NS") -> str:
     """
     Normalizes any user query into a valid Yahoo Finance ticker for NSE or BSE,
@@ -196,12 +238,13 @@ def normalize_ticker(query: str, default_exchange: str = "NS") -> str:
 
 def search_stocks(query: str, limit: int = 15) -> List[Dict[str, str]]:
     """
-    Search stocks across NSE and BSE (just like Zerodha & Groww).
-    Matches local curated catalog, resolves brand aliases, and queries live
-    Indian equities via Yahoo Finance Search API for all 4,000+ listed companies.
+    Search stocks across NSE and BSE cleanly (Groww-style):
+    - Single deduplicated entry per company (prefers NSE .NS, falls back to BSE .BO only if BSE-exclusive)
+    - Clean company names (prefers full longname, strips noisy ALL-CAPS & trailing Limited/Ltd suffixes)
+    - Relevance-ranked (exact ticker -> prefix -> company name match -> broader sector match)
     """
     if not query or not query.strip():
-        return STOCKS_DATABASE[:limit]
+        return [dict(s, name=_clean_display_name(s["name"])) for s in STOCKS_DATABASE[:limit]]
 
     q_clean = query.strip()
     cache_key = q_clean.lower()
@@ -209,8 +252,34 @@ def search_stocks(query: str, limit: int = 15) -> List[Dict[str, str]]:
         return search_cache[cache_key]
 
     q = q_clean.lower()
-    matches: List[Dict[str, str]] = []
-    seen = set()
+    scored_matches: List[tuple] = []  # (priority_score, item_dict)
+    seen_bases = set()
+    seen_names = set()
+
+    def _register_item(item: Dict[str, str], priority: int) -> bool:
+        sym_full = item.get("symbol", "").upper()
+        base_sym = sym_full.replace(".NS", "").replace(".BO", "")
+        bse_scrip = (item.get("bse_scrip") or "").strip().upper()
+        bse_base = (item.get("bse_code") or "").upper().replace(".BO", "")
+        clean_name = _clean_display_name(item.get("name", "") or base_sym)
+        norm_name = _norm_company_key(clean_name)
+
+        if base_sym in seen_bases or (bse_scrip and bse_scrip in seen_bases) or (norm_name and norm_name in seen_names):
+            return False
+
+        seen_bases.add(base_sym)
+        if bse_scrip:
+            seen_bases.add(bse_scrip)
+        if bse_base:
+            seen_bases.add(bse_base)
+        if norm_name:
+            seen_names.add(norm_name)
+
+        clean_entry = dict(item)
+        clean_entry["name"] = clean_name
+        clean_entry["base_symbol"] = base_sym
+        scored_matches.append((priority, clean_entry))
+        return True
 
     # 1. Check exact aliases (e.g. ZOMATO -> ETERNAL, MUTHOOTHFINANCE -> MUTHOOTFIN)
     alias_key = re.sub(r'[^a-zA-Z0-9]', '', q_clean.upper().replace(".NS", "").replace(".BO", ""))
@@ -228,79 +297,94 @@ def search_stocks(query: str, limit: int = 15) -> List[Dict[str, str]]:
                 "bse_code": resolved_sym.replace(".NS", ".BO"),
                 "index": "Listed Equity"
             }
-        matches.append(alias_item)
-        seen.add(alias_item["symbol"])
+        _register_item(alias_item, 100)
 
     # 2. Match against local curated STOCKS_DATABASE (Instant 0ms)
     for item in STOCKS_DATABASE:
         sym = item["symbol"].lower().replace(".ns", "").replace(".bo", "")
         bse = item.get("bse_code", "").lower().replace(".bo", "")
-        name = item["name"].lower()
+        bse_scrip = item.get("bse_scrip", "").lower()
+        name_low = item["name"].lower()
+        clean_name_low = _clean_display_name(item["name"]).lower()
         sector = item.get("sector", "").lower()
 
-        if sym == q or bse == q:
-            if item["symbol"] not in seen:
-                matches.insert(0, item)
-                seen.add(item["symbol"])
-        elif sym.startswith(q) or any(w.startswith(q) for w in name.split()):
-            if item["symbol"] not in seen:
-                matches.append(item)
-                seen.add(item["symbol"])
-        elif q in name or q in sector:
-            if item["symbol"] not in seen:
-                matches.append(item)
-                seen.add(item["symbol"])
+        if sym == q or bse == q or (bse_scrip and bse_scrip == q):
+            _register_item(item, 95)
+        elif sym.startswith(q) or clean_name_low.startswith(q):
+            _register_item(item, 80)
+        elif any(w.startswith(q) for w in name_low.split()):
+            _register_item(item, 65)
+        elif q in name_low:
+            _register_item(item, 45)
+        elif q in sector:
+            _register_item(item, 25)
 
     # 3. Query Yahoo Finance Search API for real Indian equities across NSE & BSE
-    if len(matches) < limit:
-        # Build search variations (e.g. "muthoothfinance" -> "muthooth finance")
+    if len(scored_matches) < limit:
         query_candidates = [q_clean]
         m = re.match(r'^([a-zA-Z]+)(finance|bank|motors|steel|power|tech|ind|ltd)$', q_clean, re.I)
         if m:
             query_candidates.append(f"{m.group(1)} {m.group(2)}")
             query_candidates.append(m.group(1))
 
+        yahoo_nse_quotes = []
+        yahoo_bse_quotes = []
+
         for candidate_q in query_candidates:
-            if len(matches) >= limit:
-                break
             try:
-                url = f"https://query2.finance.yahoo.com/v1/finance/search?q={urllib.parse.quote(candidate_q)}&quotesCount=15&newsCount=0"
+                url = f"https://query2.finance.yahoo.com/v1/finance/search?q={urllib.parse.quote(candidate_q)}&quotesCount=20&newsCount=0"
                 req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
                 with urllib.request.urlopen(req, timeout=3.5) as resp:
                     data = json.loads(resp.read().decode())
                     for quote in data.get("quotes", []):
                         raw_sym = quote.get("symbol", "")
                         exch = quote.get("exchange", "")
-                        # Filter strictly for Indian stock market exchanges
+                        qtype = quote.get("quoteType", "EQUITY")
+                        if qtype not in ("EQUITY", "ETF"):
+                            continue
                         if raw_sym.endswith(".NS") or raw_sym.endswith(".BO") or exch in ("NSI", "BSE", "NSE"):
                             is_bse = raw_sym.endswith(".BO") or exch == "BSE"
-                            clean_sym = raw_sym if (raw_sym.endswith(".NS") or raw_sym.endswith(".BO")) else (f"{raw_sym}.BO" if is_bse else f"{raw_sym}.NS")
-                            if clean_sym not in seen:
-                                seen.add(clean_sym)
-                                name = quote.get("shortname") or quote.get("longname") or clean_sym
-                                sector = quote.get("sector") or quote.get("industry") or "Indian Equity"
-                                matches.append({
-                                    "symbol": clean_sym,
-                                    "name": name,
-                                    "sector": sector,
-                                    "exchange": "BSE" if is_bse else "NSE",
-                                    "bse_code": clean_sym.replace(".NS", ".BO") if not is_bse else clean_sym,
-                                    "index": "NSE/BSE Listed"
-                                })
+                            clean_sym = (
+                                raw_sym if (raw_sym.endswith(".NS") or raw_sym.endswith(".BO"))
+                                else (f"{raw_sym}.BO" if is_bse else f"{raw_sym}.NS")
+                            )
+                            # Prefer longname (clean Title Case) over truncated uppercase shortname
+                            raw_name = quote.get("longname") or quote.get("shortname") or clean_sym.replace(".NS", "").replace(".BO", "")
+                            sector = quote.get("sector") or quote.get("industry") or "Indian Equity"
+                            entry = {
+                                "symbol": clean_sym,
+                                "name": raw_name,
+                                "sector": sector,
+                                "exchange": "BSE" if is_bse else "NSE",
+                                "bse_code": clean_sym.replace(".NS", ".BO") if not is_bse else clean_sym,
+                                "index": "ETF" if qtype == "ETF" else "NSE/BSE Listed"
+                            }
+                            if is_bse:
+                                yahoo_bse_quotes.append(entry)
+                            else:
+                                yahoo_nse_quotes.append(entry)
             except Exception as e:
                 logger.debug(f"Live Yahoo search error for '{candidate_q}': {e}")
 
-    # Fallback for custom or direct unlisted ticker searches (e.g. "MYSTOCK")
-    if not matches and len(q_clean) >= 3 and q_clean.isalnum():
-        clean_upper = q_clean.upper()
-        matches.append({
-            "symbol": f"{clean_upper}.NS",
-            "name": f"{clean_upper} (NSE)",
-            "sector": "Indian Equities",
-            "exchange": "NSE"
-        })
+        # Process ALL NSE quotes first, then BSE-exclusive quotes (prevents duplicate .NS + .BO rows)
+        for entry in yahoo_nse_quotes + yahoo_bse_quotes:
+            if len(scored_matches) >= limit:
+                break
+            base_low = entry["symbol"].lower().replace(".ns", "").replace(".bo", "")
+            clean_name_low = _clean_display_name(entry["name"]).lower()
+            if base_low == q:
+                prio = 90 if entry["exchange"] == "NSE" else 88
+            elif base_low.startswith(q) or clean_name_low.startswith(q):
+                prio = 75 if entry["exchange"] == "NSE" else 70
+            elif any(w.startswith(q) for w in clean_name_low.split()):
+                prio = 60 if entry["exchange"] == "NSE" else 55
+            else:
+                prio = 40 if entry["exchange"] == "NSE" else 35
+            _register_item(entry, prio)
 
-    results = matches[:limit]
+    # Sort highest relevance first, preserving NSE preference
+    scored_matches.sort(key=lambda x: x[0], reverse=True)
+    results = [item for _, item in scored_matches[:limit]]
     search_cache[cache_key] = results
     return results
 

@@ -14,11 +14,14 @@ import re
 from datetime import datetime, timezone, timedelta
 import yfinance as yf
 from .sector_stocks_catalog import SECTOR_STOCKS_CATALOG
+from .ticker_catalog import STOCKS_DATABASE
 
 logger = logging.getLogger(__name__)
 
 # Cache explore data for 3 minutes to keep quotes fresh while preventing rate-limiting
 explore_cache = TTLCache(maxsize=10, ttl=180)
+related_cache = TTLCache(maxsize=100, ttl=180)
+live_quotes_map: Dict[str, Dict[str, Any]] = {}
 CACHE_KEY = "market_explore_data"
 
 # Comprehensive universe of 60 top liquid Indian stocks across all major sectors
@@ -200,6 +203,10 @@ class MarketExploreService:
             if len(parsed_stocks) < 10:
                 return None
 
+            # Update global live quote cache for instant peer enrichment
+            for ps in parsed_stocks:
+                live_quotes_map[ps["symbol"]] = ps
+
             # 1. Most Traded Stocks: sorted by real trading volume
             most_traded = sorted(parsed_stocks, key=lambda x: x["volume"], reverse=True)[:12]
 
@@ -257,70 +264,179 @@ class MarketExploreService:
             logger.error(f"Error fetching live market explore data: {e}")
             return None
 
+    @staticmethod
+    def _map_to_catalog_sector(raw_sector: str) -> str:
+        """Maps Yahoo/stock sectors into canonical peer groups."""
+        s = (raw_sector or "").lower()
+        if any(k in s for k in ("pharma", "health", "medical", "hospital", "biotech")):
+            return "Pharmaceuticals & Healthcare"
+        if any(k in s for k in ("consumer defensive", "fmcg", "food", "beverage", "household", "personal", "tobacco")):
+            return "FMCG & Consumer Goods"
+        if any(k in s for k in ("auto", "consumer cyclical", "tyre", "tire", "retail", "fashion", "apparel")):
+            return "Automobile & Auto Components"
+        if any(k in s for k in ("bank", "financial", "insurance", "nbfc", "broking", "fintech")):
+            return "Banking & Financial Services"
+        if any(k in s for k in ("oil", "gas", "energy", "petroleum", "refining", "fuel")):
+            return "Oil, Gas & Consumable Fuels"
+        if any(k in s for k in ("cement", "construction", "building", "infrastructure", "real estate", "ports")):
+            return "Cement & Construction Materials"
+        if any(k in s for k in ("metal", "steel", "mining", "basic materials", "chemical", "aluminium")):
+            return "Metals & Mining"
+        if any(k in s for k in ("power", "utilities", "water", "renewable", "solar", "wind")):
+            return "Water Distribution & Utilities"
+        if any(k in s for k in ("industrial", "capital goods", "defense", "aerospace", "electrical", "engineering")):
+            return "Infrastructure & Construction"
+        if any(k in s for k in ("it", "tech", "software", "telecom", "communication", "internet")):
+            return "Information Technology"
+        return "Banking & Financial Services"
+
     @classmethod
-    def get_related_stocks(cls, symbol: str, limit: int = 6) -> Dict[str, Any]:
+    def get_related_stocks(cls, symbol: str, limit: int = 6, sector: Optional[str] = None) -> Dict[str, Any]:
         """
         Returns peer stocks in the same sector for the given symbol,
-        enriched with live or cached prices from the explore service.
+        enriched with live market quotes.
         """
         clean_sym = symbol.strip().upper()
         if not clean_sym.endswith(".NS") and not clean_sym.endswith(".BO"):
             clean_sym = f"{clean_sym}.NS"
 
+        cache_key = f"{clean_sym}_{sector or ''}_{limit}"
+        if cache_key in related_cache:
+            return related_cache[cache_key]
+
         matched_sector = None
+        raw_sector_hint = (sector or "").strip()
+
+        # 1. Search SECTOR_STOCKS_CATALOG
         for sec, stocks in SECTOR_STOCKS_CATALOG.items():
             if any(s.get("symbol") == clean_sym for s in stocks):
                 matched_sector = sec
                 break
 
+        # 2. Search TRACKED_EXPLORE_STOCKS
         if not matched_sector:
             for item in TRACKED_EXPLORE_STOCKS:
                 if item[0] == clean_sym:
                     matched_sector = item[2]
                     break
 
+        # 3. Search STOCKS_DATABASE
         if not matched_sector:
-            matched_sector = "Information Technology"
+            for db_item in STOCKS_DATABASE:
+                if db_item.get("symbol") == clean_sym:
+                    raw_sector_hint = raw_sector_hint or db_item.get("sector", "")
+                    break
 
-        # Check explore cache for live prices
-        cached_explore = explore_cache.get(CACHE_KEY)
-        live_price_map = {}
-        if cached_explore:
-            for s in cached_explore.get("most_traded", []):
-                live_price_map[s["symbol"]] = s
-            for k in ("gainers", "losers", "volume_shockers"):
-                for s in cached_explore.get("top_movers", {}).get(k, []):
-                    live_price_map[s["symbol"]] = s
+        # 4. Fetch sector from yfinance if still unknown
+        if not matched_sector and not raw_sector_hint:
+            try:
+                t_info = yf.Ticker(clean_sym).info or {}
+                raw_sector_hint = t_info.get("sector") or t_info.get("industry") or ""
+            except Exception:
+                pass
 
-        sector_stocks = SECTOR_STOCKS_CATALOG.get(matched_sector, SECTOR_STOCKS_CATALOG["Information Technology"])
-        related = []
-        for s in sector_stocks:
-            if s.get("symbol") == clean_sym:
+        if not matched_sector:
+            matched_sector = cls._map_to_catalog_sector(raw_sector_hint)
+
+        # Ensure live_quotes_map is populated
+        if not live_quotes_map:
+            cls.get_explore_data()
+
+        # Collect candidate peers: prioritize live tracked stocks in the mapped sector, then catalog
+        peer_candidates: List[Dict[str, Any]] = []
+        seen_syms = {clean_sym}
+
+        # Check TRACKED_EXPLORE_STOCKS matching mapped sector or raw sector
+        for sym, name, t_sec, _ in TRACKED_EXPLORE_STOCKS:
+            if sym in seen_syms:
                 continue
-            sym = s.get("symbol")
-            if sym in live_price_map:
-                related.append(live_price_map[sym])
-            else:
-                related.append({
-                    "symbol": sym,
-                    "name": s.get("name"),
-                    "sector": matched_sector,
-                    "exchange": "NSE",
-                    "current_price": s.get("current_price", 100.0),
-                    "change": s.get("change_1d", 0.0),
-                    "change_percent": s.get("change_1d_percent", 0.0),
-                    "volume": s.get("volume", 500000),
-                    "volume_formatted": s.get("volume_formatted", "5.00 L"),
-                    "sparkline": [s.get("current_price", 100.0) * 0.99, s.get("current_price", 100.0)],
-                })
-            if len(related) >= limit:
-                break
+            if t_sec == matched_sector or cls._map_to_catalog_sector(t_sec) == matched_sector:
+                seen_syms.add(sym)
+                if sym in live_quotes_map:
+                    peer_candidates.append(live_quotes_map[sym])
+                else:
+                    peer_candidates.append({"symbol": sym, "name": name, "sector": matched_sector})
 
-        return {
+        # Fallback to SECTOR_STOCKS_CATALOG if more needed
+        if len(peer_candidates) < limit:
+            cat_key = matched_sector if matched_sector in SECTOR_STOCKS_CATALOG else None
+            if not cat_key:
+                # Closest key in catalog
+                for k in SECTOR_STOCKS_CATALOG:
+                    if cls._map_to_catalog_sector(k) == matched_sector:
+                        cat_key = k
+                        break
+            if cat_key:
+                for s in SECTOR_STOCKS_CATALOG[cat_key]:
+                    sym = s.get("symbol")
+                    if not sym or sym in seen_syms:
+                        continue
+                    seen_syms.add(sym)
+                    if sym in live_quotes_map:
+                        peer_candidates.append(live_quotes_map[sym])
+                    else:
+                        peer_candidates.append({
+                            "symbol": sym,
+                            "name": s.get("name"),
+                            "sector": matched_sector,
+                            "exchange": "NSE",
+                            "current_price": s.get("current_price", 100.0),
+                            "change": s.get("change_1d", 0.0),
+                            "change_percent": s.get("change_1d_percent", 0.0),
+                            "volume": s.get("volume", 500000),
+                            "volume_formatted": s.get("volume_formatted", "5.00 L"),
+                            "sparkline": [s.get("current_price", 100.0) * 0.99, s.get("current_price", 100.0)],
+                        })
+                    if len(peer_candidates) >= limit:
+                        break
+
+        related = peer_candidates[:limit]
+
+        # Batch fetch live prices for any candidate lacking live quotes
+        missing_syms = [r["symbol"] for r in related if "current_price" not in r or (r.get("change", 0) == 0 and r.get("change_percent", 0) == 0)]
+        if missing_syms:
+            try:
+                df = yf.download(missing_syms, period="5d", interval="1d", progress=False)
+                if not df.empty and "Close" in df:
+                    close_df = df["Close"]
+                    vol_df = df.get("Volume")
+                    for item in related:
+                        s_sym = item["symbol"]
+                        try:
+                            # Handle single-ticker DataFrame vs multi-ticker MultiIndex
+                            if len(missing_syms) == 1:
+                                c_series = close_df.dropna()
+                                v_series = vol_df.dropna() if vol_df is not None else []
+                            else:
+                                if s_sym not in close_df:
+                                    continue
+                                c_series = close_df[s_sym].dropna()
+                                v_series = vol_df[s_sym].dropna() if vol_df is not None and s_sym in vol_df else []
+                            if len(c_series) >= 2:
+                                prev_c = float(c_series.iloc[-2])
+                                curr_c = float(c_series.iloc[-1])
+                                chg = round(curr_c - prev_c, 2)
+                                pct = round((chg / prev_c) * 100, 2) if prev_c > 0 else 0.0
+                                vol = int(v_series.iloc[-1]) if len(v_series) > 0 else 0
+                                item["current_price"] = curr_c
+                                item["change"] = chg
+                                item["change_percent"] = pct
+                                item["volume"] = vol
+                                item["exchange"] = "NSE"
+                                item["sparkline"] = [round(float(p), 2) for p in c_series.tail(6).tolist()]
+                        except Exception:
+                            pass
+            except Exception as e:
+                logger.debug(f"Live enrichment skipped for related peers: {e}")
+
+        display_sector = raw_sector_hint if (raw_sector_hint and raw_sector_hint not in ("Indian Equity", "Indian Equities")) else matched_sector
+        res = {
             "target_symbol": clean_sym,
-            "sector": matched_sector,
+            "sector": display_sector,
             "related": related,
         }
+        related_cache[cache_key] = res
+        return res
 
     @classmethod
     def get_sector_stocks(cls, sector_name: str) -> Dict[str, Any]:
@@ -350,6 +466,10 @@ class MarketExploreService:
             display_name = "Textiles"
         elif re.search(r'\b(water|utility|utilities|drainage)\b', norm):
             display_name = "Water Distribution & Utilities"
+        elif re.search(r'\b(consumer cyclical|retail|tyre|tire)\b', norm):
+            display_name = "Automobile & Auto Components"
+        elif re.search(r'\b(consumer defensive|fmcg|food|beverage)\b', norm):
+            display_name = "Pharmaceuticals & Healthcare"
         else:
             display_name = "Information Technology"
             for cat_name in SECTOR_STOCKS_CATALOG.keys():
