@@ -3,7 +3,7 @@ import { Bookmark, Smartphone } from 'lucide-react';
 import type { MarketIndex } from '../types';
 import { SearchHeader } from './SearchHeader';
 
-export type NavbarTab = 'explore' | 'screener' | 'ipo' | 'watchlist';
+export type NavbarTab = 'explore' | 'screener' | 'ipo' | 'mutual-funds' | 'watchlist';
 
 interface NavbarProps {
   indices: MarketIndex[];
@@ -80,10 +80,10 @@ export const Navbar: React.FC<NavbarProps> = ({
             </div>
 
             {/* Desktop Navigation Tabs (Groww Style) */}
-            <div className="hidden md:flex items-center gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
+            <div className="hidden md:flex items-center gap-0.5 lg:gap-1 bg-slate-950 p-1 rounded-xl border border-slate-800 shrink-0">
               <button
                 onClick={() => setActiveTab('explore')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                   activeTab === 'explore' || activeTab === 'analyzer'
                     ? 'bg-slate-800 text-white font-semibold shadow-sm border border-slate-700/80'
                     : 'text-slate-400 hover:text-white'
@@ -93,7 +93,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
               <button
                 onClick={() => setActiveTab('screener')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
+                className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer ${
                   activeTab === 'screener'
                     ? 'bg-slate-800 text-white font-semibold shadow-sm border border-slate-700/80'
                     : 'text-slate-400 hover:text-white'
@@ -102,8 +102,18 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Screener
               </button>
               <button
+                onClick={() => setActiveTab('mutual-funds')}
+                className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-medium transition-all cursor-pointer whitespace-nowrap ${
+                  activeTab === 'mutual-funds'
+                    ? 'bg-slate-800 text-white font-semibold shadow-sm border border-slate-700/80'
+                    : 'text-slate-400 hover:text-white'
+                }`}
+              >
+                Mutual Funds
+              </button>
+              <button
                 onClick={() => setActiveTab('ipo')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap ${
                   activeTab === 'ipo'
                     ? 'bg-slate-800 text-white font-semibold shadow-sm border border-slate-700/80'
                     : 'text-slate-400 hover:text-white'
@@ -120,7 +130,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
               <button
                 onClick={() => setActiveTab('watchlist')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
+                className={`px-2.5 lg:px-3 py-1.5 rounded-lg text-xs font-medium transition-all flex items-center gap-1.5 cursor-pointer ${
                   activeTab === 'watchlist'
                     ? 'bg-slate-800 text-white font-semibold shadow-sm border border-slate-700/80'
                     : 'text-slate-400 hover:text-white'

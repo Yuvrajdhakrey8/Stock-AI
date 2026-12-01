@@ -11,6 +11,7 @@ from services.stock_service import StockService
 from services.ipo_service import IPOService
 from services.explore_service import MarketExploreService
 from services.deep_check_service import DeepCheckService
+from services.mf_service import MutualFundService
 
 # Setup Logging
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
@@ -241,6 +242,32 @@ def get_ipo_detail(ipo_id: str):
     if not ipo:
         raise HTTPException(status_code=404, detail=f"IPO with ID '{ipo_id}' not found.")
     return ipo
+
+
+# ==========================================
+# Mutual Funds Endpoints (AMFI / MFAPI)
+# ==========================================
+
+@app.get("/api/mf/search")
+def search_mutual_funds(q: str = Query(default="", description="Mutual fund name or AMC")):
+    """Search Indian Mutual Fund schemes across all AMCs, prioritizing Direct Growth plans."""
+    results = MutualFundService.search_funds(query=q, limit=15)
+    return {"query": q, "count": len(results), "results": results}
+
+
+@app.get("/api/mf/explore")
+def explore_mutual_funds(collection: str = Query(default="all", description="Collection ID")):
+    """Returns Groww-style Mutual Fund explore collections with 1Y/3Y/5Y CAGR & verdicts."""
+    return MutualFundService.get_explore_collections(collection=collection)
+
+
+@app.get("/api/mf/{scheme_code}")
+def get_mutual_fund_detail(scheme_code: str):
+    """Returns full NAV history, rolling return consistency, risk metrics, and situational suitability."""
+    data = MutualFundService.get_fund_analysis(scheme_code=scheme_code, include_chart=True)
+    if not data:
+        raise HTTPException(status_code=404, detail=f"Mutual Fund scheme '{scheme_code}' not found.")
+    return data
 
 
 # AWS Lambda serverless handler for API Gateway integration

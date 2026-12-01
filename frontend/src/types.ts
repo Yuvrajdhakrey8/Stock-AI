@@ -418,3 +418,89 @@ export interface DeepCheckResponse {
   };
 }
 
+export interface MutualFundSearchItem {
+  scheme_code: string;
+  scheme_name: string;
+  category_short?: string;
+  plan_type: "Direct" | "Regular";
+  option_type?: "Growth" | "IDCW";
+}
+
+export interface MutualFundCollectionMeta {
+  id: string;
+  label: string;
+  subtitle: string;
+  icon: string;
+}
+
+export interface MutualFundSummary {
+  scheme_code: string;
+  scheme_name: string;
+  fund_house: string;
+  category_short: string;
+  aum_label: string;
+  collections: string[];
+  latest_nav: number;
+  ret_1y?: number | null;
+  ret_3y?: number | null;
+  ret_5y?: number | null;
+  fund_age_years: number;
+  verdict: string;
+  verdict_badge: "success" | "warning" | "danger";
+  quality_score: number;
+  ideal_horizon: string;
+  risk_level: string;
+}
+
+export interface MutualFundExploreData {
+  collection: string;
+  collections_meta: MutualFundCollectionMeta[];
+  count: number;
+  funds: MutualFundSummary[];
+}
+
+export interface MutualFundDetail {
+  scheme_code: string;
+  scheme_name: string;
+  fund_house: string;
+  category: string;
+  category_short: string;
+  plan_type: "Direct" | "Regular";
+  option_type: "Growth" | "IDCW";
+  latest_nav: number;
+  latest_date: string;
+  day_change_percent: number;
+  fund_age_years: number;
+  returns: {
+    ret_1m?: number | null;
+    ret_6m?: number | null;
+    ret_1y?: number | null;
+    ret_3y?: number | null;
+    ret_5y?: number | null;
+  };
+  risk_metrics: {
+    max_drawdown_pct: number;
+    volatility_pct: number;
+    sharpe_ratio: number;
+    risk_level: string;
+    rolling_1y_positive_pct?: number | null;
+    rolling_windows_checked: number;
+  };
+  recommendation: {
+    verdict: string;
+    verdict_badge: "success" | "warning" | "danger";
+    quality_score: number;
+    ideal_horizon: string;
+    summary: string;
+    best_situations: string[];
+    avoid_situations: string[];
+    pros: string[];
+    cons: string[];
+  };
+  chart: {
+    date: string;
+    label: string;
+    nav: number;
+  }[];
+}
+

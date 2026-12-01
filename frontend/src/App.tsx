@@ -5,6 +5,7 @@ import { SectorDetailView } from './components/SectorDetailView';
 import { StockDetailView } from './components/StockDetailView';
 import { ScreenerView } from './components/ScreenerView';
 import { IPODashboard } from './components/IPODashboard';
+import { MutualFundsView } from './components/MutualFundsView';
 import { WatchlistView } from './components/WatchlistView';
 import { BottomNav } from './components/BottomNav';
 import type { NavTabType } from './components/BottomNav';
@@ -20,9 +21,17 @@ import { isIndianMarketOpen } from './utils/marketHours';
 import { saveRecentSearch, removeRecentSearch } from './utils/recentSearches';
 import { Capacitor } from '@capacitor/core';
 
-const VALID_TABS: NavTabType[] = ['explore', 'screener', 'ipo', 'watchlist'];
+const VALID_TABS: NavTabType[] = ['explore', 'screener', 'ipo', 'mutual-funds', 'watchlist'];
 
-const buildRoutePath = (tab: NavTabType, symbol: string | null, sector: string | null): string => {
+const buildRoutePath = (
+  tab: NavTabType,
+  symbol: string | null,
+  sector: string | null,
+  mfCode: string | null = null
+): string => {
+  if (mfCode) {
+    return `/mutual-funds/${encodeURIComponent(mfCode.trim())}`;
+  }
   if (symbol) {
     const clean = symbol.trim().toUpperCase().replace(/\.NS$/i, '');
     return `/stocks/${encodeURIComponent(clean)}`;
@@ -40,6 +49,7 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
   activeTab: NavTabType;
   currentSymbol: string | null;
   selectedSector: string | null;
+  selectedMfCode: string | null;
 } => {
   try {
     const path = window.location.pathname || '/';
@@ -50,26 +60,38 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
     if (stockMatch && stockMatch[1]) {
       const raw = decodeURIComponent(stockMatch[1]).trim().toUpperCase();
       const sym = raw.endsWith('.NS') || raw.endsWith('.BO') ? raw : `${raw}.NS`;
-      return { activeTab: 'explore', currentSymbol: sym, selectedSector: null };
+      return { activeTab: 'explore', currentSymbol: sym, selectedSector: null, selectedMfCode: null };
     }
 
-    // 2. Clean Path: /sector/<SECTOR>
+    // 2. Clean Path: /mutual-funds/<SCHEME_CODE>
+    const mfMatch = path.match(/^\/mutual-funds\/([^/]+)\/?$/i);
+    if (mfMatch && mfMatch[1]) {
+      return {
+        activeTab: 'mutual-funds',
+        currentSymbol: null,
+        selectedSector: null,
+        selectedMfCode: decodeURIComponent(mfMatch[1]).trim(),
+      };
+    }
+
+    // 3. Clean Path: /sector/<SECTOR>
     const sectorMatch = path.match(/^\/sector\/([^/]+)\/?$/i);
     if (sectorMatch && sectorMatch[1]) {
       return {
         activeTab: 'explore',
         currentSymbol: null,
         selectedSector: decodeURIComponent(sectorMatch[1]),
+        selectedMfCode: null,
       };
     }
 
-    // 3. Tab Path: /screener, /ipo, /watchlist, /explore
+    // 4. Tab Path: /screener, /ipo, /mutual-funds, /watchlist, /explore
     const seg = path.replace(/^\/+|\/+$/g, '').toLowerCase() as NavTabType;
     if (VALID_TABS.includes(seg)) {
-      return { activeTab: seg, currentSymbol: null, selectedSector: null };
+      return { activeTab: seg, currentSymbol: null, selectedSector: null, selectedMfCode: null };
     }
 
-    // 4. Backward-compatible query params (?stock=...&tab=...)
+    // 5. Backward-compatible query params (?stock=...&tab=...)
     const urlTab = params.get('tab') as NavTabType | null;
     const urlStock = params.get('stock');
     if (urlStock && urlStock.trim()) {
@@ -77,23 +99,24 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
         activeTab: 'explore',
         currentSymbol: urlStock.trim().toUpperCase(),
         selectedSector: null,
+        selectedMfCode: null,
       };
     }
     if (urlTab && VALID_TABS.includes(urlTab)) {
-      return { activeTab: urlTab, currentSymbol: null, selectedSector: null };
+      return { activeTab: urlTab, currentSymbol: null, selectedSector: null, selectedMfCode: null };
     }
 
-    // 5. Root path '/'
+    // 6. Root path '/'
     if (useSavedTabFallback) {
       const savedTab = localStorage.getItem('dhakreystock_active_tab') as NavTabType | null;
       if (savedTab && VALID_TABS.includes(savedTab)) {
-        return { activeTab: savedTab, currentSymbol: null, selectedSector: null };
+        return { activeTab: savedTab, currentSymbol: null, selectedSector: null, selectedMfCode: null };
       }
     }
 
-    return { activeTab: 'explore', currentSymbol: null, selectedSector: null };
+    return { activeTab: 'explore', currentSymbol: null, selectedSector: null, selectedMfCode: null };
   } catch {
-    return { activeTab: 'explore', currentSymbol: null, selectedSector: null };
+    return { activeTab: 'explore', currentSymbol: null, selectedSector: null, selectedMfCode: null };
   }
 };
 
@@ -101,6 +124,7 @@ export function App() {
   const [navState] = useState(() => parseRouteFromLocation(true));
   const [currentSymbol, setCurrentSymbol] = useState<string | null>(navState.currentSymbol);
   const [selectedSector, setSelectedSector] = useState<string | null>(navState.selectedSector);
+  const [selectedMfCode, setSelectedMfCode] = useState<string | null>(navState.selectedMfCode);
   const [stock, setStock] = useState<StockAnalysisResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -156,6 +180,11 @@ export function App() {
         handleBackFromStock();
         return true;
       }
+      // If viewing a Mutual Fund detail page, back button returns to Mutual Funds list
+      if (selectedMfCode) {
+        handleBackFromMf();
+        return true;
+      }
       // If viewing a sector, back button returns to Explore home
       if (selectedSector) {
         handleBackFromSector();
@@ -169,7 +198,7 @@ export function App() {
     });
 
     return unregister;
-  }, [isWatchlistOpen, isDownloadModalOpen, activeTab, previousTab, currentSymbol, selectedSector]);
+  }, [isWatchlistOpen, isDownloadModalOpen, activeTab, previousTab, currentSymbol, selectedSector, selectedMfCode]);
 
   const fetchIndices = async () => {
     try {
@@ -219,9 +248,9 @@ export function App() {
   // Normalize initial history entry & handle browser Back/Forward smoothly inside the app
   useEffect(() => {
     try {
-      const initialPath = buildRoutePath(activeTab, currentSymbol, selectedSector);
+      const initialPath = buildRoutePath(activeTab, currentSymbol, selectedSector, selectedMfCode);
       window.history.replaceState(
-        { inApp: true, tab: activeTab, symbol: currentSymbol, sector: selectedSector },
+        { inApp: true, tab: activeTab, symbol: currentSymbol, sector: selectedSector, mfCode: selectedMfCode },
         '',
         initialPath
       );
@@ -235,6 +264,7 @@ export function App() {
       setActiveTab(parsed.activeTab);
       setCurrentSymbol(parsed.currentSymbol);
       setSelectedSector(parsed.selectedSector);
+      setSelectedMfCode(parsed.selectedMfCode);
       if (!parsed.currentSymbol) {
         setStock(null);
       }
@@ -344,11 +374,16 @@ export function App() {
     return () => clearInterval(interval);
   }, [currentSymbol, isOffline]);
 
-  const pushAppRoute = (tab: NavTabType, symbol: string | null, sector: string | null) => {
+  const pushAppRoute = (
+    tab: NavTabType,
+    symbol: string | null,
+    sector: string | null,
+    mfCode: string | null = null
+  ) => {
     try {
-      const targetPath = buildRoutePath(tab, symbol, sector);
+      const targetPath = buildRoutePath(tab, symbol, sector, mfCode);
       if (window.location.pathname !== targetPath || window.location.search) {
-        window.history.pushState({ inApp: true, tab, symbol, sector }, '', targetPath);
+        window.history.pushState({ inApp: true, tab, symbol, sector, mfCode }, '', targetPath);
         navigationDepthRef.current += 1;
       }
     } catch {
@@ -359,9 +394,10 @@ export function App() {
   const handleSelectStock = (symbol: string) => {
     setPreviousTab(activeTab);
     setSelectedSector(null);
+    setSelectedMfCode(null);
     setCurrentSymbol(symbol);
     setActiveTab('explore');
-    pushAppRoute('explore', symbol, null);
+    pushAppRoute('explore', symbol, null, null);
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -372,9 +408,39 @@ export function App() {
   const handleExploreSector = (sectorName: string) => {
     setPreviousTab(activeTab);
     setCurrentSymbol(null);
+    setSelectedMfCode(null);
     setSelectedSector(sectorName);
     setActiveTab('explore');
-    pushAppRoute('explore', null, sectorName);
+    pushAppRoute('explore', null, sectorName, null);
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleSelectMf = (schemeCode: string) => {
+    setPreviousTab(activeTab);
+    setCurrentSymbol(null);
+    setSelectedSector(null);
+    setSelectedMfCode(schemeCode);
+    setActiveTab('mutual-funds');
+    pushAppRoute('mutual-funds', null, null, schemeCode);
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleBackFromMf = () => {
+    if (navigationDepthRef.current > 0) {
+      window.history.back();
+    } else {
+      setSelectedMfCode(null);
+      setActiveTab('mutual-funds');
+      pushAppRoute('mutual-funds', null, null, null);
+    }
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -416,14 +482,15 @@ export function App() {
   };
 
   const handleTabChange = (tab: NavTabType) => {
-    if (currentSymbol || selectedSector) {
+    if (currentSymbol || selectedSector || selectedMfCode) {
       setCurrentSymbol(null);
       setSelectedSector(null);
+      setSelectedMfCode(null);
       setStock(null);
       setPreviousTab(null);
     }
     setActiveTab(tab);
-    pushAppRoute(tab, null, null);
+    pushAppRoute(tab, null, null, null);
   };
 
   const isCurrentWatchlisted = Boolean(
@@ -569,6 +636,15 @@ export function App() {
         {/* IPO Dashboard - Kept mounted to preserve scroll position */}
         <div className={activeTab === 'ipo' ? 'block' : 'hidden'}>
           <IPODashboard />
+        </div>
+
+        {/* Mutual Funds View - Kept mounted to preserve explore filters & search */}
+        <div className={activeTab === 'mutual-funds' ? 'block' : 'hidden'}>
+          <MutualFundsView
+            selectedSchemeCode={selectedMfCode}
+            onSelectFund={handleSelectMf}
+            onBackFromFund={handleBackFromMf}
+          />
         </div>
 
         {/* Watchlist View - Full page dedicated view (Groww style, no popup) */}
