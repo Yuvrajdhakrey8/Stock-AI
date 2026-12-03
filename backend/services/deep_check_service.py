@@ -184,73 +184,73 @@ class DeepCheckService:
         if bv == "BEST BUY":
             if danger_count >= 2 or (danger_count >= 1 and warning_count >= 2):
                 return {
-                    "verdict": "BUY WITH CAUTION",
+                    "verdict": "AVOID",
                     "badge": "danger",
-                    "action": "Hold Off / Verify Red Flags Before Buying",
-                    "reason": f"Valuation looks cheap, but Deep Check found {danger_count} major red flag(s): {top_issue}",
+                    "action": "Avoid — Value Trap / Red Flags",
+                    "reason": f"Price looks discounted, but fundamentals show {danger_count} major red flag(s): {top_issue}",
                 }
             elif danger_count == 1 or warning_count >= 2:
                 return {
-                    "verdict": "ACCUMULATE CAREFULLY",
+                    "verdict": "HOLD / WAIT",
                     "badge": "warning",
-                    "action": "Staggered SIP Only — Monitor Flagged Metrics",
-                    "reason": f"Attractive valuation, with minor caution: {top_issue}",
+                    "action": "Wait for Clarity Before Buying",
+                    "reason": f"Price looks attractive, but quality checks flagged caution: {top_issue}",
                 }
             else:
                 return {
-                    "verdict": "HIGH-CONVICTION BUY",
+                    "verdict": "BUY",
                     "badge": "success",
-                    "action": "Strong Fundamentals + Verified Cash & Earnings",
-                    "reason": f"Passes {pass_count}/4 quality checks alongside attractive valuation.",
+                    "action": "Buy — Undervalued & Fundamentals Verified",
+                    "reason": f"Attractively priced below fair value and passes {pass_count}/4 fundamental quality checks.",
                 }
         elif bv == "CURRENTLY EXPENSIVE":
             if danger_count >= 1:
                 return {
-                    "verdict": "AVOID / HIGH RISK",
+                    "verdict": "AVOID",
                     "badge": "danger",
-                    "action": "Avoid Fresh Entry — Overvalued with Red Flags",
+                    "action": "Avoid — Overvalued with Red Flags",
                     "reason": f"Expensive valuation combined with quality concern: {top_issue}",
                 }
             elif pass_count >= 3 and warning_count == 0:
                 return {
-                    "verdict": "EXPENSIVE (QUALITY STOCK)",
+                    "verdict": "HOLD / WAIT",
                     "badge": "warning",
-                    "action": "Wait for Price Pullback / Track on Watchlist",
-                    "reason": "Business quality is strong across quarters & cash flow, only entry price is stretched.",
+                    "action": "Quality Business, Wait for Lower Price",
+                    "reason": "Fundamentals are strong across quarters and cash flow, only current entry price is expensive.",
                 }
             return {
-                "verdict": "CURRENTLY EXPENSIVE",
+                "verdict": "AVOID",
                 "badge": "danger",
-                "action": "Wait for Valuation Correction",
-                "reason": "Stretched valuation multiples; wait for better risk-reward entry.",
+                "action": "Avoid Fresh Entry — Overvalued",
+                "reason": "Trading above intrinsic fair value; wait for valuation comfort.",
             }
         else:  # AT FAIR PRICE
             if danger_count >= 2:
                 return {
-                    "verdict": "HOLD WITH CAUTION",
+                    "verdict": "AVOID",
                     "badge": "danger",
-                    "action": "Review Positions — Quality Deteriorating",
-                    "reason": f"Fairly priced, but Deep Check flagged {danger_count} concerns: {top_issue}",
+                    "action": "Avoid — Fundamentals Deteriorating",
+                    "reason": f"Fairly priced on multiples, but quality checks flagged {danger_count} concerns: {top_issue}",
                 }
             elif pass_count >= 3 and warning_count == 0 and danger_count == 0:
                 return {
-                    "verdict": "QUALITY FAIR VALUE",
-                    "badge": "success",
-                    "action": "Good for Steady SIP / Long-Term Hold",
-                    "reason": "Trading near fair value with healthy 4Q growth, real cash flow, and clean promoter backing.",
+                    "verdict": "HOLD / WAIT",
+                    "badge": "warning",
+                    "action": "Hold Existing / SIP on Dips",
+                    "reason": "Fairly valued with healthy quarterly growth, real cash flow, and clean promoter backing.",
                 }
             elif danger_count == 1 or warning_count >= 2:
                 return {
-                    "verdict": "HOLD / WATCH",
+                    "verdict": "HOLD / WAIT",
                     "badge": "warning",
-                    "action": "Monitor Next Quarter Before Adding More",
-                    "reason": top_issue or "Mixed signals in recent quarterly/cash metrics.",
+                    "action": "Wait for Next Quarter Clarity",
+                    "reason": top_issue or "Mixed signals in recent quarterly/cash flow metrics.",
                 }
             return {
-                "verdict": "AT FAIR PRICE",
+                "verdict": "HOLD / WAIT",
                 "badge": "warning",
-                "action": "Systematic SIP / Hold",
-                "reason": "Reasonably valued with generally stable quality indicators.",
+                "action": "Hold / Systematic SIP Only",
+                "reason": "Trading near fair value with stable quality indicators.",
             }
 
     @classmethod

@@ -7,9 +7,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
-  Sparkles,
   ShieldCheck,
-  ShieldAlert,
   Loader2,
 } from 'lucide-react';
 import type { StockAnalysisResponse, DeepCheckResponse } from '../types';
@@ -37,41 +35,15 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const [copied, setCopied] = useState<boolean>(false);
   const [showValuationInsights, setShowValuationInsights] = useState<boolean>(false);
 
-  // Background Deep Quality Check state (Default mode remains Standard Valuation)
-  const [deepCheckMode, setDeepCheckMode] = useState<boolean>(false);
+  // Automatic background quality checks (merged into 1 clear Suggestion for the user)
   const [deepCheckData, setDeepCheckData] = useState<DeepCheckResponse | null>(null);
   const [deepCheckLoading, setDeepCheckLoading] = useState<boolean>(false);
-  const [showDeepCheckDetails, setShowDeepCheckDetails] = useState<boolean>(false);
-
-  const loadDeepCheck = async () => {
-    setDeepCheckLoading(true);
-    try {
-      const params = new URLSearchParams({
-        name: stock.name,
-        base_verdict: stock.valuation.verdict,
-        sector: stock.sector || '',
-      });
-      const res = await fetch(
-        `${API_BASE_URL}/api/stock/${encodeURIComponent(stock.symbol)}/deep-check?${params.toString()}`
-      );
-      if (res.ok) {
-        const json: DeepCheckResponse = await res.json();
-        setDeepCheckData(json);
-      }
-    } catch {
-      // Silent background fallback
-    } finally {
-      setDeepCheckLoading(false);
-    }
-  };
 
   useEffect(() => {
     let cancelled = false;
     setDeepCheckData(null);
-    setDeepCheckMode(false);
-    setShowDeepCheckDetails(false);
 
-    const runBackground = async () => {
+    const runBackgroundChecks = async () => {
       setDeepCheckLoading(true);
       try {
         const params = new URLSearchParams({
@@ -87,7 +59,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           setDeepCheckData(json);
         }
       } catch {
-        // Silent background fallback
+        // Silent background fallback — baseline valuation suggestion remains intact
       } finally {
         if (!cancelled) {
           setDeepCheckLoading(false);
@@ -95,11 +67,11 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       }
     };
 
-    runBackground();
+    runBackgroundChecks();
     return () => {
       cancelled = true;
     };
-  }, [stock.symbol]);
+  }, [stock.symbol, stock.name, stock.valuation.verdict, stock.sector]);
 
   const isPos = stock.change >= 0;
   const valuation = stock.valuation;
@@ -111,6 +83,59 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
   const positionPercent = rangeSpan > 0
     ? Math.min(Math.max(((stock.current_price - low52) / rangeSpan) * 100, 0), 100)
     : 50;
+
+  // Compute ONE unambiguous stock suggestion (never two conflicting verdicts or test scores)
+  const finalSuggestion: {
+    label: 'BUY' | 'HOLD / WAIT' | 'AVOID';
+    badge: 'success' | 'warning' | 'danger';
+    reason: string;
+  } = (() => {
+    if (deepCheckData) {
+      const raw = (deepCheckData.adjusted_verdict || '').toUpperCase();
+      let label: 'BUY' | 'HOLD / WAIT' | 'AVOID' = 'HOLD / WAIT';
+      let badge: 'success' | 'warning' | 'danger' = 'warning';
+
+      if (raw === 'BUY' || raw.includes('HIGH-CONVICTION')) {
+        label = 'BUY';
+        badge = 'success';
+      } else if (raw.includes('AVOID') || raw.includes('HIGH RISK') || raw === 'CURRENTLY EXPENSIVE') {
+        label = 'AVOID';
+        badge = 'danger';
+      } else if (deepCheckData.adjusted_badge === 'danger') {
+        label = 'AVOID';
+        badge = 'danger';
+      } else if (deepCheckData.adjusted_badge === 'success' && valuation.verdict === 'BEST BUY') {
+        label = 'BUY';
+        badge = 'success';
+      }
+
+      return {
+        label,
+        badge,
+        reason: deepCheckData.adjusted_reason,
+      };
+    }
+
+    if (valuation.verdict === 'BEST BUY') {
+      return {
+        label: 'BUY',
+        badge: 'success',
+        reason: `Trading below fair value estimate (₹${valuation.fair_value.toFixed(1)}, ${isMoSPos ? '+' : ''}${mos.toFixed(1)}% margin).`,
+      };
+    }
+    if (valuation.verdict === 'CURRENTLY EXPENSIVE') {
+      return {
+        label: 'AVOID',
+        badge: 'danger',
+        reason: `Trading above fair value estimate (₹${valuation.fair_value.toFixed(1)}) — wait for valuation comfort.`,
+      };
+    }
+    return {
+      label: 'HOLD / WAIT',
+      badge: 'warning',
+      reason: `Trading near fair value (₹${valuation.fair_value.toFixed(1)}) — hold existing shares or wait for a dip.`,
+    };
+  })();
 
   const handleShare = async () => {
     const verdict = valuation.verdict;
@@ -238,70 +263,28 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           </div>
         </div>
 
-        {/* Section 1 Valuation Verdict: Standard by Default + Optional Deep Quality Check */}
-        <div className="mt-3.5 pt-3 border-t border-slate-800/80 space-y-2.5">
+        {/* Section 1 Unified Stock Suggestion */}
+        <div className="mt-3.5 pt-3 border-t border-slate-800/80 space-y-2">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-xs text-slate-400 font-medium">
-                {deepCheckMode && deepCheckData ? 'Deep-Checked Verdict:' : 'Valuation Verdict:'}
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <span className="text-xs text-slate-400 font-medium">Stock Suggestion:</span>
+              <span
+                className={`text-xs sm:text-sm font-bold px-3 py-0.5 rounded-lg border ${
+                  finalSuggestion.badge === 'success'
+                    ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40'
+                    : finalSuggestion.badge === 'danger'
+                    ? 'bg-rose-500/15 text-rose-300 border-rose-500/40'
+                    : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+                }`}
+              >
+                {finalSuggestion.label}
               </span>
-              {deepCheckMode && deepCheckData ? (
-                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-md ${
-                  deepCheckData.adjusted_badge === 'success'
-                    ? 'bg-teal-950/60 text-teal-300 border border-teal-800/50'
-                    : deepCheckData.adjusted_badge === 'danger'
-                    ? 'bg-rose-950/60 text-rose-300 border border-rose-800/50'
-                    : 'bg-amber-950/60 text-amber-300 border border-amber-800/50'
-                }`}>
-                  {deepCheckData.adjusted_verdict}
-                </span>
-              ) : (
-                <span className={`text-xs font-bold px-2.5 py-0.5 rounded-md ${
-                  valuation.verdict === 'BEST BUY'
-                    ? 'bg-teal-950/40 text-teal-300 border border-teal-800/40'
-                    : valuation.verdict === 'CURRENTLY EXPENSIVE'
-                    ? 'bg-rose-950/40 text-rose-300 border border-rose-800/40'
-                    : 'bg-amber-950/40 text-amber-300 border border-amber-800/40'
-                }`}>
-                  {valuation.verdict}
+              {deepCheckLoading && !deepCheckData && (
+                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                  <Loader2 className="w-3 h-3 animate-spin text-teal-400" />
+                  <span>Verifying earnings & cash flow...</span>
                 </span>
               )}
-
-              {/* Prominent Toggle for Deep Test (4Q + Cash Flow + Promoter + News) */}
-              <button
-                type="button"
-                onClick={() => {
-                  const nextMode = !deepCheckMode;
-                  setDeepCheckMode(nextMode);
-                  if (nextMode) {
-                    setShowDeepCheckDetails(true);
-                    if (!deepCheckData && !deepCheckLoading) {
-                      loadDeepCheck();
-                    }
-                  }
-                }}
-                className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-bold transition-all cursor-pointer shadow-sm ${
-                  deepCheckMode
-                    ? 'bg-teal-500/20 border-teal-400/60 text-teal-200 ring-1 ring-teal-400/30'
-                    : 'bg-amber-500/10 border-amber-500/40 text-amber-300 hover:bg-amber-500/20 hover:border-amber-400/60'
-                }`}
-                title="Toggle strict suggestion using 4Q trend, Operating Cash Flow vs Profit, Promoter holding & recent news"
-              >
-                {deepCheckLoading && !deepCheckData ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-300" />
-                ) : (
-                  <Sparkles className={`w-3.5 h-3.5 ${deepCheckMode ? 'text-teal-300' : 'text-amber-300'}`} />
-                )}
-                <span>
-                  {deepCheckMode
-                    ? `Deep Test: ON (${deepCheckData?.deep_quality_score ?? '--'}/100)`
-                    : deepCheckLoading && !deepCheckData
-                    ? 'Running Deep Test...'
-                    : deepCheckData
-                    ? `Deep Test (${deepCheckData.deep_quality_score}/100)`
-                    : 'Run Deep Test'}
-                </span>
-              </button>
             </div>
 
             <div className="text-xs text-slate-300">
@@ -310,16 +293,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             </div>
           </div>
 
-          {deepCheckMode && deepCheckData && (
-            <div className="text-[11px] text-slate-300 bg-slate-950/60 border border-slate-800 rounded-lg px-3 py-2 flex items-center justify-between gap-2 flex-wrap">
-              <span>
-                <strong className="text-white">{deepCheckData.adjusted_action}:</strong> {deepCheckData.adjusted_reason}
-              </span>
-              <span className="text-slate-400 shrink-0">
-                Standard Verdict: <strong className="text-slate-200">{valuation.verdict}</strong>
-              </span>
-            </div>
-          )}
+          <p className="text-xs text-slate-300 leading-relaxed">{finalSuggestion.reason}</p>
         </div>
 
         {/* 52-Week Range Slider (Subtle & Quiet) */}
@@ -348,7 +322,7 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
       {/* 2. Secondary Focus: Clean Fundamentals (Direct Groww Reference) */}
       <FundamentalGrid stock={stock} />
 
-      {/* 3. OPTIONAL Valuation Insights & Recommendations (Collapsed by Default) */}
+      {/* 3. Unified "Why This Suggestion?" Breakdown (Valuation + 4Q Earnings, Cash Flow, Promoter & News) */}
       <div className="bg-slate-900/40 border border-slate-800 rounded-2xl overflow-hidden transition-all">
         <button
           onClick={() => setShowValuationInsights(!showValuationInsights)}
@@ -358,23 +332,25 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
             <ShieldCheck className="w-4 h-4 text-slate-400 shrink-0" />
             <div className="min-w-0">
               <span className="text-xs sm:text-sm font-semibold text-white block truncate">
-                Valuation Analysis & DCF Insights
+                Why This Suggestion? (Valuation & Fundamental Breakdown)
               </span>
               <span className="text-[11px] text-slate-400 block truncate">
-                Intrinsic value estimate: ₹{valuation.fair_value.toFixed(1)} ({isMoSPos ? '+' : ''}{mos.toFixed(1)}% margin)
+                Fair Value: ₹{valuation.fair_value.toFixed(1)} ({isMoSPos ? '+' : ''}{mos.toFixed(1)}% margin) • 4Q Trend, Cash Flow, Promoter & News
               </span>
             </div>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <span className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
-              valuation.verdict === 'BEST BUY'
-                ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                : valuation.verdict === 'CURRENTLY EXPENSIVE'
-                ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-            }`}>
-              {valuation.verdict}
+            <span
+              className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
+                finalSuggestion.badge === 'success'
+                  ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                  : finalSuggestion.badge === 'danger'
+                  ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
+                  : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
+              }`}
+            >
+              {finalSuggestion.label}
             </span>
             <div className="p-1 rounded-md text-slate-400 hover:text-white bg-slate-800">
               {showValuationInsights ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -382,66 +358,16 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           </div>
         </button>
 
-        {/* Expanded View of Valuation Meter */}
+        {/* Expanded View of Valuation Meter + 4 Fundamental Checks */}
         {showValuationInsights && (
-          <div className="p-4 sm:p-6 border-t border-slate-800 animate-in fade-in duration-200">
+          <div className="p-4 sm:p-6 border-t border-slate-800 space-y-6 animate-in fade-in duration-200">
             <ValuationMeter
               valuation={stock.valuation}
               currency={stock.currency}
             />
-          </div>
-        )}
-      </div>
-
-      {/* 4. Deep Quality Matrix (4Q Trend, Cash Flow Trap, Promoter & News) */}
-      <div className="bg-slate-900/40 border border-slate-800 rounded-2xl overflow-hidden transition-all">
-        <button
-          onClick={() => setShowDeepCheckDetails(!showDeepCheckDetails)}
-          className="w-full p-4 sm:p-5 flex items-center justify-between gap-3 text-left hover:bg-slate-850/50 transition-colors cursor-pointer"
-        >
-          <div className="flex items-center gap-2.5 min-w-0">
-            {deepCheckData && deepCheckData.summary_counts.red_flags > 0 ? (
-              <ShieldAlert className="w-4 h-4 text-rose-400 shrink-0" />
-            ) : (
-              <Sparkles className="w-4 h-4 text-teal-400 shrink-0" />
-            )}
-            <div className="min-w-0">
-              <span className="text-xs sm:text-sm font-semibold text-white block truncate">
-                Deep Quality Check (4Q Trend • Cash Flow • Promoter • News)
-              </span>
-              <span className="text-[11px] text-slate-400 block truncate">
-                {deepCheckLoading && !deepCheckData
-                  ? 'Running background check on quarterly profits, cash flow & latest headlines...'
-                  : deepCheckData
-                  ? `${deepCheckData.summary_counts.passed} Passed • ${deepCheckData.summary_counts.warnings} Caution • ${deepCheckData.summary_counts.red_flags} Red Flags`
-                  : 'Inspect 4-quarter earnings, real cash conversion, promoter holding & recent news'}
-              </span>
+            <div className="pt-4 border-t border-slate-800/80">
+              <DeepCheckPanel data={deepCheckData} loading={deepCheckLoading} />
             </div>
-          </div>
-
-          <div className="flex items-center gap-2.5 shrink-0">
-            {deepCheckData && (
-              <span
-                className={`text-[11px] font-bold px-2 py-0.5 rounded-md ${
-                  deepCheckData.adjusted_badge === 'success'
-                    ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                    : deepCheckData.adjusted_badge === 'danger'
-                    ? 'bg-rose-500/15 text-rose-400 border border-rose-500/30'
-                    : 'bg-amber-500/15 text-amber-400 border border-amber-500/30'
-                }`}
-              >
-                {deepCheckData.adjusted_verdict}
-              </span>
-            )}
-            <div className="p-1 rounded-md text-slate-400 hover:text-white bg-slate-800">
-              {showDeepCheckDetails ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-            </div>
-          </div>
-        </button>
-
-        {showDeepCheckDetails && (
-          <div className="p-4 sm:p-6 border-t border-slate-800 animate-in fade-in duration-200">
-            <DeepCheckPanel data={deepCheckData} loading={deepCheckLoading} />
           </div>
         )}
       </div>

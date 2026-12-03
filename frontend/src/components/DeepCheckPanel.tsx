@@ -55,47 +55,7 @@ export const DeepCheckPanel: React.FC<DeepCheckPanelProps> = ({ data, loading })
 
   return (
     <div className="space-y-4">
-      {/* Top Deep-Check Verdict Summary */}
-      <div className="bg-slate-950/60 border border-slate-800 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs text-slate-400 font-medium">Deep-Check Suggestion:</span>
-            <span
-              className={`text-xs font-bold px-2.5 py-0.5 rounded-md ${
-                data.adjusted_badge === 'success'
-                  ? 'bg-teal-950/60 text-teal-300 border border-teal-800/50'
-                  : data.adjusted_badge === 'danger'
-                  ? 'bg-rose-950/60 text-rose-300 border border-rose-800/50'
-                  : 'bg-amber-950/60 text-amber-300 border border-amber-800/50'
-              }`}
-            >
-              {data.adjusted_verdict}
-            </span>
-            <span className="text-[11px] font-semibold text-slate-300 bg-slate-800 px-2 py-0.5 rounded">
-              Quality Score: {data.deep_quality_score}/100
-            </span>
-          </div>
-          <p className="text-xs text-slate-300">{data.adjusted_reason}</p>
-        </div>
-
-        <div className="flex items-center gap-2 text-[11px] font-semibold shrink-0">
-          <span className="px-2 py-1 rounded-lg bg-teal-950/40 text-teal-300 border border-teal-800/40">
-            {data.summary_counts.passed} Passed
-          </span>
-          {data.summary_counts.warnings > 0 && (
-            <span className="px-2 py-1 rounded-lg bg-amber-950/40 text-amber-300 border border-amber-800/40">
-              {data.summary_counts.warnings} Caution
-            </span>
-          )}
-          {data.summary_counts.red_flags > 0 && (
-            <span className="px-2 py-1 rounded-lg bg-rose-950/40 text-rose-300 border border-rose-800/40">
-              {data.summary_counts.red_flags} Red Flag
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* 4-Matrix Grid */}
+      {/* 4-Factor Quality Breakdown Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {/* 1. Last 4 Quarters Revenue & Profit + One-Time Gain */}
         <div className={`rounded-xl border p-3.5 sm:p-4 space-y-3 ${statusBorderClass(q.status)}`}>
