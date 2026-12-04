@@ -3,7 +3,6 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
-  LineChart,
   Line,
   XAxis,
   YAxis,
@@ -144,6 +143,8 @@ export const TechnicalChart: React.FC<TechnicalChartProps> = ({
               tickFormatter={(val) => `₹${val}`}
             />
             <Tooltip
+              isAnimationActive={false}
+              animationDuration={0}
               contentStyle={{
                 backgroundColor: '#0f172a',
                 borderColor: '#334155',
@@ -183,6 +184,8 @@ export const TechnicalChart: React.FC<TechnicalChartProps> = ({
               fillOpacity={1}
               fill="url(#priceGradient)"
               name="close"
+              isAnimationActive={false}
+              activeDot={{ r: 5, fill: '#00d09c', stroke: '#0f172a', strokeWidth: 2 }}
             />
 
             {/* 50 DMA */}
@@ -193,6 +196,8 @@ export const TechnicalChart: React.FC<TechnicalChartProps> = ({
                 stroke="#f59e0b"
                 strokeWidth={1.8}
                 dot={false}
+                activeDot={false}
+                isAnimationActive={false}
                 strokeDasharray="3 3"
                 name="sma_50"
               />
@@ -206,6 +211,8 @@ export const TechnicalChart: React.FC<TechnicalChartProps> = ({
                 stroke="#818cf8"
                 strokeWidth={2}
                 dot={false}
+                activeDot={false}
+                isAnimationActive={false}
                 strokeDasharray="4 4"
                 name="sma_200"
               />

@@ -296,14 +296,14 @@ export const StockDetailView: React.FC<StockDetailViewProps> = ({
           <p className="text-xs text-slate-300 leading-relaxed">{finalSuggestion.reason}</p>
         </div>
 
-        {/* 52-Week Range Slider (Subtle & Quiet) */}
+        {/* 52-Week Range (Numbers only on mobile/small screen; subtle bar on desktop) */}
         <div className="mt-4 pt-3.5 border-t border-slate-800/80">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+          <div className="flex items-center justify-between text-[11px] text-slate-400 sm:mb-1.5">
             <span>52W Low: <strong className="text-slate-200 font-medium">₹{low52.toFixed(1)}</strong></span>
-            <span className="text-slate-500 font-medium">52-Week Range</span>
+            <span className="text-slate-500 font-medium hidden sm:inline">52-Week Range</span>
             <span>52W High: <strong className="text-slate-200 font-medium">₹{high52.toFixed(1)}</strong></span>
           </div>
-          <div className="relative w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+          <div className="hidden sm:block relative w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
             <div
               className="absolute top-0 bottom-0 left-0 bg-slate-400 rounded-full"
               style={{ width: `${positionPercent}%` }}

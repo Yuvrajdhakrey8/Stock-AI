@@ -14,6 +14,7 @@ interface NavbarProps {
   activeTab: NavbarTab | 'analyzer';
   setActiveTab: (tab: NavbarTab) => void;
   onSelectStock: (symbol: string) => void;
+  onSelectFund?: (schemeCode: string) => void;
   currentSymbol?: string | null;
 }
 
@@ -25,6 +26,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   activeTab,
   setActiveTab,
   onSelectStock,
+  onSelectFund,
   currentSymbol,
 }) => {
   return (
@@ -155,6 +157,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               <SearchHeader
                 compact
                 onSelectStock={onSelectStock}
+                onSelectFund={onSelectFund}
                 currentSymbol={currentSymbol || undefined}
               />
             </div>
@@ -195,6 +198,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           <SearchHeader
             compact
             onSelectStock={onSelectStock}
+            onSelectFund={onSelectFund}
             currentSymbol={currentSymbol || undefined}
           />
         </div>

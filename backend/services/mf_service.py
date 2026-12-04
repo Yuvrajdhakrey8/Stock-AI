@@ -26,33 +26,67 @@ mf_search_cache = TTLCache(maxsize=500, ttl=1800)
 
 # Curated verified Direct Growth scheme codes across key Indian MF categories
 CURATED_FUNDS: List[Dict[str, Any]] = [
-    # High Return & Thematic / Sectoral
+    # High Return & Thematic / Sectoral / Contra
     {"code": "151750", "name": "HDFC Defence Fund Direct Growth", "collection": ["high_return"], "category_short": "Equity Thematic", "aum_label": "₹3,850 Cr"},
     {"code": "152082", "name": "HDFC Pharma and Healthcare Fund Direct Growth", "collection": ["high_return"], "category_short": "Equity Sectoral", "aum_label": "₹1,420 Cr"},
+    {"code": "119783", "name": "SBI Healthcare Opportunities Fund Direct Growth", "collection": ["high_return"], "category_short": "Equity Sectoral", "aum_label": "₹3,200 Cr"},
+    {"code": "120621", "name": "ICICI Prudential Infrastructure Fund Direct Growth", "collection": ["high_return"], "category_short": "Equity Thematic", "aum_label": "₹6,800 Cr"},
+    {"code": "118763", "name": "Nippon India Power & Infra Fund Direct Growth", "collection": ["high_return"], "category_short": "Equity Thematic", "aum_label": "₹7,100 Cr"},
+    {"code": "119835", "name": "SBI Contra Fund Direct Growth", "collection": ["high_return", "best_sip"], "category_short": "Equity Contra", "aum_label": "₹41,200 Cr"},
     # Mid Cap
     {"code": "120403", "name": "Invesco India Mid Cap Fund Direct Growth", "collection": ["high_return", "mid_cap", "best_sip"], "category_short": "Equity Mid Cap", "aum_label": "₹5,900 Cr"},
     {"code": "118989", "name": "HDFC Mid Cap Fund Direct Growth", "collection": ["high_return", "mid_cap", "best_sip"], "category_short": "Equity Mid Cap", "aum_label": "₹74,200 Cr"},
-    {"code": "147622", "name": "Motilal Oswal Nifty Midcap 150 Index Direct Growth", "collection": ["mid_cap"], "category_short": "Equity Mid Cap", "aum_label": "₹2,150 Cr"},
+    {"code": "140228", "name": "Edelweiss Mid Cap Fund Direct Growth", "collection": ["high_return", "mid_cap", "best_sip"], "category_short": "Equity Mid Cap", "aum_label": "₹7,800 Cr"},
+    {"code": "147622", "name": "Motilal Oswal Nifty Midcap 150 Index Direct Growth", "collection": ["mid_cap", "best_sip"], "category_short": "Equity Mid Cap", "aum_label": "₹2,150 Cr"},
+    {"code": "152767", "name": "Kotak Nifty Midcap 50 Index Direct Growth", "collection": ["mid_cap"], "category_short": "Equity Mid Cap", "aum_label": "₹1,120 Cr"},
+    {"code": "150313", "name": "UTI Nifty Midcap 150 Quality 50 Index Direct Growth", "collection": ["mid_cap"], "category_short": "Equity Mid Cap", "aum_label": "₹650 Cr"},
     # Small Cap
     {"code": "118778", "name": "Nippon India Small Cap Fund Direct Growth", "collection": ["high_return", "small_cap", "best_sip"], "category_short": "Equity Small Cap", "aum_label": "₹61,500 Cr"},
     {"code": "125497", "name": "SBI Small Cap Fund Direct Growth", "collection": ["small_cap", "best_sip"], "category_short": "Equity Small Cap", "aum_label": "₹33,400 Cr"},
     {"code": "120828", "name": "Quant Small Cap Fund Direct Growth", "collection": ["high_return", "small_cap"], "category_short": "Equity Small Cap", "aum_label": "₹26,800 Cr"},
-    # Flexi Cap / Large & Mid / Best SIP
+    {"code": "125354", "name": "Axis Small Cap Fund Direct Growth", "collection": ["small_cap", "best_sip"], "category_short": "Equity Small Cap", "aum_label": "₹23,900 Cr"},
+    {"code": "145206", "name": "Tata Small Cap Fund Direct Growth", "collection": ["small_cap", "high_return"], "category_short": "Equity Small Cap", "aum_label": "₹9,400 Cr"},
+    {"code": "130503", "name": "HDFC Small Cap Fund Direct Growth", "collection": ["small_cap", "best_sip"], "category_short": "Equity Small Cap", "aum_label": "₹32,700 Cr"},
+    {"code": "147946", "name": "Bandhan Small Cap Fund Direct Growth", "collection": ["high_return", "small_cap"], "category_short": "Equity Small Cap", "aum_label": "₹8,950 Cr"},
+    # Flexi Cap / Large & Mid / Large Cap
     {"code": "122639", "name": "Parag Parikh Flexi Cap Fund Direct Growth", "collection": ["best_sip", "large_cap"], "category_short": "Equity Flexi Cap", "aum_label": "₹85,400 Cr"},
+    {"code": "118955", "name": "HDFC Flexi Cap Fund Direct Growth", "collection": ["best_sip", "high_return", "large_cap"], "category_short": "Equity Flexi Cap", "aum_label": "₹66,200 Cr"},
+    {"code": "120843", "name": "Quant Flexi Cap Fund Direct Growth", "collection": ["high_return", "large_cap"], "category_short": "Equity Flexi Cap", "aum_label": "₹7,300 Cr"},
     {"code": "130498", "name": "HDFC Large & Mid Cap Fund Direct Growth", "collection": ["best_sip", "large_cap"], "category_short": "Equity Large & MidCap", "aum_label": "₹23,100 Cr"},
     {"code": "120357", "name": "Invesco India Large & Mid Cap Fund Direct Growth", "collection": ["high_return", "best_sip", "large_cap"], "category_short": "Equity Large & MidCap", "aum_label": "₹6,350 Cr"},
-    # Large Cap
+    {"code": "147704", "name": "Motilal Oswal Large and Midcap Fund Direct Growth", "collection": ["high_return", "large_cap", "mid_cap"], "category_short": "Equity Large & MidCap", "aum_label": "₹7,900 Cr"},
+    {"code": "118278", "name": "Canara Robeco Large and Mid Cap Fund Direct Growth", "collection": ["best_sip", "large_cap"], "category_short": "Equity Large & MidCap", "aum_label": "₹24,500 Cr"},
     {"code": "120586", "name": "ICICI Prudential Large Cap Fund Direct Growth", "collection": ["large_cap", "best_sip"], "category_short": "Equity Large Cap", "aum_label": "₹64,100 Cr"},
+    {"code": "119598", "name": "SBI Large Cap Fund Direct Growth", "collection": ["large_cap", "best_sip"], "category_short": "Equity Large Cap", "aum_label": "₹50,200 Cr"},
+    {"code": "118825", "name": "Mirae Asset Large Cap Fund Direct Growth", "collection": ["large_cap", "best_sip"], "category_short": "Equity Large Cap", "aum_label": "₹39,800 Cr"},
+    {"code": "143341", "name": "UTI Nifty Next 50 Index Fund Direct Growth", "collection": ["large_cap"], "category_short": "Equity Index", "aum_label": "₹4,400 Cr"},
+    {"code": "149288", "name": "HDFC Nifty Next 50 Index Fund Direct Growth", "collection": ["large_cap"], "category_short": "Equity Index", "aum_label": "₹1,650 Cr"},
     {"code": "151739", "name": "UTI Nifty 500 Value 50 Index Fund Direct Growth", "collection": ["large_cap"], "category_short": "Equity Index", "aum_label": "₹890 Cr"},
-    # Hybrid / Medium Term
+    # Hybrid / Short Term / Emergency / Liquid
     {"code": "118968", "name": "HDFC Balanced Advantage Fund Direct Growth", "collection": ["best_sip", "short_term"], "category_short": "Hybrid Dynamic", "aum_label": "₹94,600 Cr"},
-    # Short Term / Emergency / Safe
+    {"code": "120377", "name": "ICICI Prudential Balanced Advantage Direct Growth", "collection": ["best_sip", "short_term"], "category_short": "Hybrid Dynamic", "aum_label": "₹60,400 Cr"},
+    {"code": "148958", "name": "Parag Parikh Conservative Hybrid Direct Growth", "collection": ["short_term"], "category_short": "Hybrid Conservative", "aum_label": "₹2,350 Cr"},
     {"code": "119771", "name": "Kotak Arbitrage Fund Direct Growth", "collection": ["short_term"], "category_short": "Hybrid Arbitrage", "aum_label": "₹56,800 Cr"},
+    {"code": "119574", "name": "SBI Arbitrage Fund Direct Growth", "collection": ["short_term"], "category_short": "Hybrid Arbitrage", "aum_label": "₹31,200 Cr"},
+    {"code": "120364", "name": "ICICI Prudential Arbitrage Fund Direct Growth", "collection": ["short_term"], "category_short": "Hybrid Arbitrage", "aum_label": "₹24,600 Cr"},
     {"code": "119766", "name": "Kotak Liquid Fund Direct Growth", "collection": ["short_term"], "category_short": "Debt Liquid", "aum_label": "₹37,400 Cr"},
+    {"code": "120197", "name": "ICICI Prudential Liquid Fund Direct Growth", "collection": ["short_term"], "category_short": "Debt Liquid", "aum_label": "₹49,800 Cr"},
+    {"code": "119091", "name": "HDFC Liquid Fund Direct Growth", "collection": ["short_term"], "category_short": "Debt Liquid", "aum_label": "₹68,500 Cr"},
+    {"code": "119800", "name": "SBI Liquid Fund Direct Growth", "collection": ["short_term"], "category_short": "Debt Liquid", "aum_label": "₹63,100 Cr"},
     # Tax Saver (ELSS)
     {"code": "135781", "name": "Mirae Asset ELSS Tax Saver Fund Direct Growth", "collection": ["tax_saver", "best_sip"], "category_short": "Equity ELSS", "aum_label": "₹24,900 Cr"},
-    # Gold & Commodities
+    {"code": "147481", "name": "Parag Parikh ELSS Tax Saver Fund Direct Growth", "collection": ["tax_saver", "best_sip"], "category_short": "Equity ELSS", "aum_label": "₹4,450 Cr"},
+    {"code": "119242", "name": "DSP ELSS Tax Saver Fund Direct Growth", "collection": ["tax_saver", "best_sip"], "category_short": "Equity ELSS", "aum_label": "₹16,800 Cr"},
+    {"code": "119060", "name": "HDFC ELSS Tax Saver Fund Direct Growth", "collection": ["tax_saver"], "category_short": "Equity ELSS", "aum_label": "₹15,900 Cr"},
+    {"code": "120847", "name": "Quant ELSS Tax Saver Fund Direct Growth", "collection": ["tax_saver", "high_return"], "category_short": "Equity ELSS", "aum_label": "₹10,400 Cr"},
+    # Gold & Silver Commodities
     {"code": "119788", "name": "SBI Gold Fund Direct Growth", "collection": ["gold_silver"], "category_short": "Commodities Gold", "aum_label": "₹2,800 Cr"},
+    {"code": "118663", "name": "Nippon India Gold Savings Fund Direct Growth", "collection": ["gold_silver"], "category_short": "Commodities Gold", "aum_label": "₹2,350 Cr"},
+    {"code": "119132", "name": "HDFC Gold ETF Fund of Fund Direct Growth", "collection": ["gold_silver"], "category_short": "Commodities Gold", "aum_label": "₹2,600 Cr"},
+    {"code": "151603", "name": "Kotak Silver ETF Fund of Fund Direct Growth", "collection": ["gold_silver", "high_return"], "category_short": "Commodities Silver", "aum_label": "₹1,180 Cr"},
+    {"code": "149760", "name": "Nippon India Silver ETF FOF Direct Growth", "collection": ["gold_silver", "high_return"], "category_short": "Commodities Silver", "aum_label": "₹1,450 Cr"},
+    {"code": "149775", "name": "ICICI Prudential Silver ETF FOF Direct Growth", "collection": ["gold_silver", "high_return"], "category_short": "Commodities Silver", "aum_label": "₹1,320 Cr"},
+    {"code": "154078", "name": "Axis Gold and Silver Passive FOF Direct Growth", "collection": ["gold_silver"], "category_short": "Commodities Gold/Silver", "aum_label": "₹420 Cr"},
 ]
 
 
@@ -608,12 +642,12 @@ class MutualFundService:
             target_funds = CURATED_FUNDS
 
         enriched: List[Dict[str, Any]] = []
-        with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=16) as executor:
             future_to_meta = {
                 executor.submit(cls.get_fund_analysis, f["code"], False): f
                 for f in target_funds
             }
-            done, _ = concurrent.futures.wait(future_to_meta.keys(), timeout=8.0)
+            done, _ = concurrent.futures.wait(future_to_meta.keys(), timeout=12.0)
             for fut in done:
                 meta_cfg = future_to_meta[fut]
                 try:

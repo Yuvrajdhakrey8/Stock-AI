@@ -54,34 +54,34 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
   }, [ret]);
 
   const sipProjection = useMemo(() => {
-    const months = years * 12;
+    const safeAmount = Math.max(0, Number(amount) || 0);
+    const safeYears = Math.max(1, Math.min(40, Number(years) || 1));
+    const months = safeYears * 12;
     const r = expectedAnnualRate / 100 / 12;
     if (calcMode === 'sip') {
-      const invested = amount * months;
-      const futureVal = r > 0 ? amount * ((Math.pow(1 + r, months) - 1) / r) * (1 + r) : invested;
+      const invested = safeAmount * months;
+      const futureVal = r > 0 ? safeAmount * ((Math.pow(1 + r, months) - 1) / r) * (1 + r) : invested;
       return {
         invested: Math.round(invested),
         estimatedValue: Math.round(futureVal),
         estGain: Math.round(futureVal - invested),
       };
     } else {
-      const invested = amount * 12; // Reasonable lumpsum anchor or direct amount
-      const baseLump = amount >= 10000 ? amount : amount * 10;
-      const futureVal = baseLump * Math.pow(1 + expectedAnnualRate / 100, years);
+      const futureVal = safeAmount * Math.pow(1 + expectedAnnualRate / 100, safeYears);
       return {
-        invested: Math.round(baseLump),
+        invested: Math.round(safeAmount),
         estimatedValue: Math.round(futureVal),
-        estGain: Math.round(futureVal - baseLump),
+        estGain: Math.round(futureVal - safeAmount),
       };
     }
   }, [calcMode, amount, years, expectedAnnualRate]);
 
   return (
     <div className="space-y-4 animate-in fade-in duration-200">
-      {/* Main 2-Column Layout (Groww Mutual Fund Detail Pattern) */}
+      {/* Main 2-Column Layout: Mobile puts Calculator right after Chart; Desktop keeps sticky Right Column */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left 8 Columns: Header, Chart, Situation Guide, Returns & Risk */}
-        <div className="lg:col-span-8 space-y-4">
+        {/* Block 1 (order-1 mobile / col-start-1 desktop): Header & NAV Chart */}
+        <div className="lg:col-span-8 lg:col-start-1 order-1 space-y-4">
           {/* Header Card */}
           <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-800/70">
@@ -187,7 +187,7 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
               </div>
             </div>
 
-            <div className="h-60 sm:h-64 w-full">
+            <div className="h-60 sm:h-64 w-full" style={{ touchAction: 'pan-y' }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={filteredChart} margin={{ top: 8, right: 10, left: -12, bottom: 0 }}>
                   <defs>
@@ -197,7 +197,18 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#1e293b" vertical={false} />
-                  <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} minTickGap={24} />
+                  <XAxis
+                    dataKey="date"
+                    stroke="#64748b"
+                    fontSize={11}
+                    tickLine={false}
+                    minTickGap={28}
+                    tickFormatter={(isoDate: string) => {
+                      const d = new Date(isoDate);
+                      if (Number.isNaN(d.getTime())) return isoDate;
+                      return d.toLocaleDateString('en-IN', { month: 'short', year: '2-digit' });
+                    }}
+                  />
                   <YAxis
                     domain={['auto', 'auto']}
                     stroke="#64748b"
@@ -207,11 +218,22 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
                     tickFormatter={(v) => `₹${v}`}
                   />
                   <Tooltip
+                    isAnimationActive={false}
+                    animationDuration={0}
                     contentStyle={{
                       backgroundColor: '#0f172a',
                       borderColor: '#334155',
                       borderRadius: '0.75rem',
                       fontSize: '12px',
+                    }}
+                    labelFormatter={(isoDate: any) => {
+                      const d = new Date(String(isoDate));
+                      if (Number.isNaN(d.getTime())) return String(isoDate);
+                      return d.toLocaleDateString('en-IN', {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                      });
                     }}
                     formatter={(val: any) => [`₹${Number(val).toFixed(2)}`, 'NAV']}
                   />
@@ -222,12 +244,17 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#mfNavGradient)"
+                    isAnimationActive={false}
+                    activeDot={{ r: 5, fill: '#00d09c', stroke: '#0f172a', strokeWidth: 2 }}
                   />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
           </div>
+        </div>
 
+        {/* Block 3 (order-3 mobile / col-start-1 below chart on desktop): Returns, Pick/Avoid & Risk Breakdown */}
+        <div className="lg:col-span-8 lg:col-start-1 order-3 space-y-4">
           {/* Returns & Crash Risk Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
             {[
@@ -340,8 +367,8 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
           </div>
         </div>
 
-        {/* Right 4 Columns: Interactive SIP & Wealth Simulator (Groww Image 2 Right Panel) */}
-        <div className="lg:col-span-4 bg-slate-900/70 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 lg:sticky lg:top-24">
+        {/* Block 2 (order-2 mobile right after Chart / sticky Right Column on desktop): SIP & Wealth Simulator */}
+        <div className="lg:col-span-4 lg:col-start-9 lg:row-start-1 lg:row-span-2 order-2 bg-slate-900/70 border border-slate-800 rounded-2xl p-4 sm:p-5 space-y-4 lg:sticky lg:top-24">
           <div className="flex items-center justify-between">
             <h3 className="text-sm font-bold text-white flex items-center gap-2">
               <Calculator className="w-4 h-4 text-teal-400" />
@@ -378,11 +405,26 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
             </button>
           </div>
 
-          {/* Amount Input */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>{calcMode === 'sip' ? 'Monthly Amount' : 'Investment Amount'}</span>
-              <span className="font-mono font-bold text-white">₹{amount.toLocaleString('en-IN')}</span>
+          {/* Amount Input (Custom Editable + Quick Presets) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+              <span>{calcMode === 'sip' ? 'Monthly Amount (₹)' : 'One-time Amount (₹)'}</span>
+              <div className="flex items-center bg-slate-950 border border-slate-700 focus-within:border-teal-500/60 rounded-lg px-2.5 py-1 transition-colors">
+                <span className="text-xs text-slate-400 mr-1">₹</span>
+                <input
+                  type="number"
+                  min={100}
+                  step={500}
+                  value={amount || ''}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setAmount(Number.isNaN(val) ? 0 : Math.max(0, val));
+                  }}
+                  placeholder="5000"
+                  aria-label="Investment Amount in Rupees"
+                  className="w-24 bg-transparent text-right font-mono font-bold text-white outline-none text-sm"
+                />
+              </div>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               {(calcMode === 'sip' ? [2000, 5000, 10000, 25000] : [25000, 50000, 100000, 500000]).map((preset) => (
@@ -401,12 +443,35 @@ export const MutualFundDetailView: React.FC<MutualFundDetailViewProps> = ({ fund
             </div>
           </div>
 
-          {/* Horizon Selector */}
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs text-slate-400">
-              <span>Time Horizon</span>
-              <span className="font-bold text-white">{years} {years === 1 ? 'Year' : 'Years'}</span>
+          {/* Horizon Selector (Custom Editable Years + Slider + Quick Presets) */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-400">
+              <span>Time Horizon (Years)</span>
+              <div className="flex items-center bg-slate-950 border border-slate-700 focus-within:border-teal-500/60 rounded-lg px-2.5 py-1 transition-colors">
+                <input
+                  type="number"
+                  min={1}
+                  max={40}
+                  step={1}
+                  value={years || ''}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setYears(Number.isNaN(val) ? 1 : Math.min(40, Math.max(1, Math.round(val))));
+                  }}
+                  aria-label="Time Horizon in Years"
+                  className="w-12 bg-transparent text-right font-mono font-bold text-white outline-none text-sm"
+                />
+                <span className="text-xs text-slate-400 ml-1">Yrs</span>
+              </div>
             </div>
+            <input
+              type="range"
+              min={1}
+              max={30}
+              value={Math.min(30, Math.max(1, years))}
+              onChange={(e) => setYears(Number(e.target.value))}
+              className="w-full accent-teal-400 cursor-pointer"
+            />
             <div className="grid grid-cols-4 gap-1.5">
               {[1, 3, 5, 10].map((yr) => (
                 <button

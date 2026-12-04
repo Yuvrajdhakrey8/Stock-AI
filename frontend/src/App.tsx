@@ -27,10 +27,14 @@ const buildRoutePath = (
   tab: NavTabType,
   symbol: string | null,
   sector: string | null,
-  mfCode: string | null = null
+  mfCode: string | null = null,
+  mfCollection: string | null = null
 ): string => {
   if (mfCode) {
     return `/mutual-funds/${encodeURIComponent(mfCode.trim())}`;
+  }
+  if (mfCollection) {
+    return `/mutual-funds/collection/${encodeURIComponent(mfCollection.trim())}`;
   }
   if (symbol) {
     const clean = symbol.trim().toUpperCase().replace(/\.NS$/i, '');
@@ -50,6 +54,7 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
   currentSymbol: string | null;
   selectedSector: string | null;
   selectedMfCode: string | null;
+  selectedMfCollection: string | null;
 } => {
   try {
     const path = window.location.pathname || '/';
@@ -60,10 +65,28 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
     if (stockMatch && stockMatch[1]) {
       const raw = decodeURIComponent(stockMatch[1]).trim().toUpperCase();
       const sym = raw.endsWith('.NS') || raw.endsWith('.BO') ? raw : `${raw}.NS`;
-      return { activeTab: 'explore', currentSymbol: sym, selectedSector: null, selectedMfCode: null };
+      return {
+        activeTab: 'explore',
+        currentSymbol: sym,
+        selectedSector: null,
+        selectedMfCode: null,
+        selectedMfCollection: null,
+      };
     }
 
-    // 2. Clean Path: /mutual-funds/<SCHEME_CODE>
+    // 2. Clean Path: /mutual-funds/collection/<COLLECTION_ID>
+    const mfColMatch = path.match(/^\/mutual-funds\/collection\/([^/]+)\/?$/i);
+    if (mfColMatch && mfColMatch[1]) {
+      return {
+        activeTab: 'mutual-funds',
+        currentSymbol: null,
+        selectedSector: null,
+        selectedMfCode: null,
+        selectedMfCollection: decodeURIComponent(mfColMatch[1]).trim(),
+      };
+    }
+
+    // 3. Clean Path: /mutual-funds/<SCHEME_CODE>
     const mfMatch = path.match(/^\/mutual-funds\/([^/]+)\/?$/i);
     if (mfMatch && mfMatch[1]) {
       return {
@@ -71,10 +94,11 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
         currentSymbol: null,
         selectedSector: null,
         selectedMfCode: decodeURIComponent(mfMatch[1]).trim(),
+        selectedMfCollection: null,
       };
     }
 
-    // 3. Clean Path: /sector/<SECTOR>
+    // 4. Clean Path: /sector/<SECTOR>
     const sectorMatch = path.match(/^\/sector\/([^/]+)\/?$/i);
     if (sectorMatch && sectorMatch[1]) {
       return {
@@ -82,16 +106,23 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
         currentSymbol: null,
         selectedSector: decodeURIComponent(sectorMatch[1]),
         selectedMfCode: null,
+        selectedMfCollection: null,
       };
     }
 
-    // 4. Tab Path: /screener, /ipo, /mutual-funds, /watchlist, /explore
+    // 5. Tab Path: /screener, /ipo, /mutual-funds, /watchlist, /explore
     const seg = path.replace(/^\/+|\/+$/g, '').toLowerCase() as NavTabType;
     if (VALID_TABS.includes(seg)) {
-      return { activeTab: seg, currentSymbol: null, selectedSector: null, selectedMfCode: null };
+      return {
+        activeTab: seg,
+        currentSymbol: null,
+        selectedSector: null,
+        selectedMfCode: null,
+        selectedMfCollection: null,
+      };
     }
 
-    // 5. Backward-compatible query params (?stock=...&tab=...)
+    // 6. Backward-compatible query params (?stock=...&tab=...)
     const urlTab = params.get('tab') as NavTabType | null;
     const urlStock = params.get('stock');
     if (urlStock && urlStock.trim()) {
@@ -100,23 +131,48 @@ const parseRouteFromLocation = (useSavedTabFallback: boolean = false): {
         currentSymbol: urlStock.trim().toUpperCase(),
         selectedSector: null,
         selectedMfCode: null,
+        selectedMfCollection: null,
       };
     }
     if (urlTab && VALID_TABS.includes(urlTab)) {
-      return { activeTab: urlTab, currentSymbol: null, selectedSector: null, selectedMfCode: null };
+      return {
+        activeTab: urlTab,
+        currentSymbol: null,
+        selectedSector: null,
+        selectedMfCode: null,
+        selectedMfCollection: null,
+      };
     }
 
-    // 6. Root path '/'
+    // 7. Root path '/'
     if (useSavedTabFallback) {
       const savedTab = localStorage.getItem('dhakreystock_active_tab') as NavTabType | null;
       if (savedTab && VALID_TABS.includes(savedTab)) {
-        return { activeTab: savedTab, currentSymbol: null, selectedSector: null, selectedMfCode: null };
+        return {
+          activeTab: savedTab,
+          currentSymbol: null,
+          selectedSector: null,
+          selectedMfCode: null,
+          selectedMfCollection: null,
+        };
       }
     }
 
-    return { activeTab: 'explore', currentSymbol: null, selectedSector: null, selectedMfCode: null };
+    return {
+      activeTab: 'explore',
+      currentSymbol: null,
+      selectedSector: null,
+      selectedMfCode: null,
+      selectedMfCollection: null,
+    };
   } catch {
-    return { activeTab: 'explore', currentSymbol: null, selectedSector: null, selectedMfCode: null };
+    return {
+      activeTab: 'explore',
+      currentSymbol: null,
+      selectedSector: null,
+      selectedMfCode: null,
+      selectedMfCollection: null,
+    };
   }
 };
 
@@ -125,6 +181,7 @@ export function App() {
   const [currentSymbol, setCurrentSymbol] = useState<string | null>(navState.currentSymbol);
   const [selectedSector, setSelectedSector] = useState<string | null>(navState.selectedSector);
   const [selectedMfCode, setSelectedMfCode] = useState<string | null>(navState.selectedMfCode);
+  const [selectedMfCollection, setSelectedMfCollection] = useState<string | null>(navState.selectedMfCollection);
   const [stock, setStock] = useState<StockAnalysisResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -180,9 +237,14 @@ export function App() {
         handleBackFromStock();
         return true;
       }
-      // If viewing a Mutual Fund detail page, back button returns to Mutual Funds list
+      // If viewing a Mutual Fund detail page, back button returns to Collection / Mutual Funds list
       if (selectedMfCode) {
         handleBackFromMf();
+        return true;
+      }
+      // If viewing a Mutual Fund collection sub-page, back button returns to Mutual Funds home
+      if (selectedMfCollection) {
+        handleBackFromMfCollection();
         return true;
       }
       // If viewing a sector, back button returns to Explore home
@@ -198,7 +260,7 @@ export function App() {
     });
 
     return unregister;
-  }, [isWatchlistOpen, isDownloadModalOpen, activeTab, previousTab, currentSymbol, selectedSector, selectedMfCode]);
+  }, [isWatchlistOpen, isDownloadModalOpen, activeTab, previousTab, currentSymbol, selectedSector, selectedMfCode, selectedMfCollection]);
 
   const fetchIndices = async () => {
     try {
@@ -248,9 +310,16 @@ export function App() {
   // Normalize initial history entry & handle browser Back/Forward smoothly inside the app
   useEffect(() => {
     try {
-      const initialPath = buildRoutePath(activeTab, currentSymbol, selectedSector, selectedMfCode);
+      const initialPath = buildRoutePath(activeTab, currentSymbol, selectedSector, selectedMfCode, selectedMfCollection);
       window.history.replaceState(
-        { inApp: true, tab: activeTab, symbol: currentSymbol, sector: selectedSector, mfCode: selectedMfCode },
+        {
+          inApp: true,
+          tab: activeTab,
+          symbol: currentSymbol,
+          sector: selectedSector,
+          mfCode: selectedMfCode,
+          mfCollection: selectedMfCollection,
+        },
         '',
         initialPath
       );
@@ -265,6 +334,7 @@ export function App() {
       setCurrentSymbol(parsed.currentSymbol);
       setSelectedSector(parsed.selectedSector);
       setSelectedMfCode(parsed.selectedMfCode);
+      setSelectedMfCollection(parsed.selectedMfCollection);
       if (!parsed.currentSymbol) {
         setStock(null);
       }
@@ -378,12 +448,13 @@ export function App() {
     tab: NavTabType,
     symbol: string | null,
     sector: string | null,
-    mfCode: string | null = null
+    mfCode: string | null = null,
+    mfCollection: string | null = null
   ) => {
     try {
-      const targetPath = buildRoutePath(tab, symbol, sector, mfCode);
+      const targetPath = buildRoutePath(tab, symbol, sector, mfCode, mfCollection);
       if (window.location.pathname !== targetPath || window.location.search) {
-        window.history.pushState({ inApp: true, tab, symbol, sector, mfCode }, '', targetPath);
+        window.history.pushState({ inApp: true, tab, symbol, sector, mfCode, mfCollection }, '', targetPath);
         navigationDepthRef.current += 1;
       }
     } catch {
@@ -395,9 +466,10 @@ export function App() {
     setPreviousTab(activeTab);
     setSelectedSector(null);
     setSelectedMfCode(null);
+    setSelectedMfCollection(null);
     setCurrentSymbol(symbol);
     setActiveTab('explore');
-    pushAppRoute('explore', symbol, null, null);
+    pushAppRoute('explore', symbol, null, null, null);
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -409,9 +481,25 @@ export function App() {
     setPreviousTab(activeTab);
     setCurrentSymbol(null);
     setSelectedMfCode(null);
+    setSelectedMfCollection(null);
     setSelectedSector(sectorName);
     setActiveTab('explore');
-    pushAppRoute('explore', null, sectorName, null);
+    pushAppRoute('explore', null, sectorName, null, null);
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleSelectMfCollection = (collectionId: string) => {
+    setPreviousTab(activeTab);
+    setCurrentSymbol(null);
+    setSelectedSector(null);
+    setSelectedMfCode(null);
+    setSelectedMfCollection(collectionId);
+    setActiveTab('mutual-funds');
+    pushAppRoute('mutual-funds', null, null, null, collectionId);
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -425,7 +513,7 @@ export function App() {
     setSelectedSector(null);
     setSelectedMfCode(schemeCode);
     setActiveTab('mutual-funds');
-    pushAppRoute('mutual-funds', null, null, schemeCode);
+    pushAppRoute('mutual-funds', null, null, schemeCode, selectedMfCollection);
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch {
@@ -439,7 +527,23 @@ export function App() {
     } else {
       setSelectedMfCode(null);
       setActiveTab('mutual-funds');
-      pushAppRoute('mutual-funds', null, null, null);
+      pushAppRoute('mutual-funds', null, null, null, selectedMfCollection);
+    }
+    try {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // Fallback
+    }
+  };
+
+  const handleBackFromMfCollection = () => {
+    if (navigationDepthRef.current > 0) {
+      window.history.back();
+    } else {
+      setSelectedMfCollection(null);
+      setSelectedMfCode(null);
+      setActiveTab('mutual-funds');
+      pushAppRoute('mutual-funds', null, null, null, null);
     }
     try {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -482,15 +586,16 @@ export function App() {
   };
 
   const handleTabChange = (tab: NavTabType) => {
-    if (currentSymbol || selectedSector || selectedMfCode) {
+    if (currentSymbol || selectedSector || selectedMfCode || selectedMfCollection) {
       setCurrentSymbol(null);
       setSelectedSector(null);
       setSelectedMfCode(null);
+      setSelectedMfCollection(null);
       setStock(null);
       setPreviousTab(null);
     }
     setActiveTab(tab);
-    pushAppRoute(tab, null, null, null);
+    pushAppRoute(tab, null, null, null, null);
   };
 
   const isCurrentWatchlisted = Boolean(
@@ -529,6 +634,7 @@ export function App() {
         activeTab={activeTab}
         setActiveTab={handleTabChange}
         onSelectStock={handleSelectStock}
+        onSelectFund={handleSelectMf}
         currentSymbol={currentSymbol}
       />
 
@@ -642,8 +748,11 @@ export function App() {
         <div className={activeTab === 'mutual-funds' ? 'block' : 'hidden'}>
           <MutualFundsView
             selectedSchemeCode={selectedMfCode}
+            selectedCollection={selectedMfCollection}
             onSelectFund={handleSelectMf}
+            onSelectCollection={handleSelectMfCollection}
             onBackFromFund={handleBackFromMf}
+            onBackFromCollection={handleBackFromMfCollection}
           />
         </div>
 
